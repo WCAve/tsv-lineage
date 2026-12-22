@@ -195,11 +195,15 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 include $(DEVICE_PATH)/config/firmware-files.mk
 
-# Faster app starts on the Cortex-A53 cores: compile system_server fully at build time, and fully compile
-# apps that are installed later (e.g. Home Assistant, Kiosk Satellite). Settings is preopted speed-profile
-# from its startup profile (packages/apps/Settings patch), which gives it an app image.
+# Faster app starts on the Cortex-A53 cores: compile system_server fully at build time. Settings is preopted
+# speed-profile from its startup profile (packages/apps/Settings patch), which gives it an app image. Installed apps
+# keep the default speed-profile: with "speed" they install 5 to 6 times slower and start slower for good, because
+# ART never goes back from speed to speed-profile.
 PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
-PRODUCT_SYSTEM_PROPERTIES += pm.dexopt.install=speed
+# The app compile job (tsvsettings/init.tsvsettings.rc) on two cores: with all cores 12 % of the frames are late while it runs.
+PRODUCT_SYSTEM_PROPERTIES += \
+    dalvik.vm.background-dex2oat-threads=2 \
+    dalvik.vm.background-dex2oat-cpu-set=0,1
 
 # Camera app (the mini tablet config leaves it out); camera works through libcamera.
 PRODUCT_PACKAGES += Aperture

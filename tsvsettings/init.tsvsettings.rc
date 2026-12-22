@@ -26,3 +26,15 @@ on property:persist.sys.tsv.webview_swraster=1
 
 on property:persist.sys.tsv.webview_swraster=0
     start tsv_wvflag_off
+
+# Compile what the used apps need at start (speed-profile with an app image: 21 to 34 % faster cold starts). ART does this
+# in a background job that waits for 31 minutes with the screen off, which an always-on screen never gives. So start that job
+# half an hour after boot and then every 3 hours (7 s when there is nothing to do), so a new app gets its turn soon. dalvik.vm.background-dex2oat-* (device.mk) keep it off half of the cores.
+service tsv_dexopt /system/bin/sh -c "sleep 1800; while true; do cmd package bg-dexopt-job; sleep 10800; done"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start tsv_dexopt
