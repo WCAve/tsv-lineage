@@ -200,6 +200,8 @@ include $(DEVICE_PATH)/config/firmware-files.mk
 # keep the default speed-profile: with "speed" they install 5 to 6 times slower and start slower for good, because
 # ART never goes back from speed to speed-profile.
 PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
+# Compile the framework methods that run in every frame but are missing in Google's boot image profile.
+PRODUCT_DEX_PREOPT_BOOT_IMAGE_PROFILE_LOCATION += $(DEVICE_PATH)/config/boot-image-profile.txt
 # The app compile job (tsvsettings/init.tsvsettings.rc) on two cores: with all cores 12 % of the frames are late while it runs.
 PRODUCT_SYSTEM_PROPERTIES += \
     dalvik.vm.background-dex2oat-threads=2 \
