@@ -36,6 +36,10 @@ Nothing that holds a mark waits for a switch, and the batch for the copy
 is allocated before the resource is closed, because with a full batch
 cache that would wait for other contexts. So this cannot deadlock.
 
+If no copy is needed, that batch is given back: the reference its own
+fence holds is dropped as well, so it does not keep a slot in the batch
+cache, and a fence it had taken over goes to the next batch.
+
 A context that still has the old storage in its emitted state sees a
 changed screen counter at its next draw or dispatch and emits its state
 again.
@@ -110,7 +114,7 @@ index 240e539..f73f644 100644
     /* Acc query state will have been dirtied by our fd_batch_update_queries, so
      * the ctx->batch may need to turn its queries back on.
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 73b4cbf..22879ce 100644
+index 6e504b3..40917ef 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 @@ -360,7 +360,9 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
@@ -282,7 +286,7 @@ index 42f00d1..3643fbc 100644
  
  static inline struct fd5_pipe_sampler_view *
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.c b/src/gallium/drivers/freedreno/freedreno_batch.c
-index 067f057..c843b1c 100644
+index 46b2053..840fac8 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.c
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.c
 @@ -209,8 +209,8 @@ cleanup_submit(struct fd_batch *batch)
@@ -296,7 +300,7 @@ index 067f057..c843b1c 100644
  {
     struct fd_batch_cache *cache = &batch->ctx->screen->batch_cache;
     struct fd_batch *dep;
-@@ -252,6 +252,124 @@ batch_reset_resources(struct fd_batch *batch)
+@@ -256,6 +256,124 @@ batch_reset_resources(struct fd_batch *batch)
     }
  }
  
@@ -421,7 +425,7 @@ index 067f057..c843b1c 100644
  void
  __fd_batch_destroy_locked(struct fd_batch *batch)
  {
-@@ -352,9 +470,18 @@ batch_flush(struct fd_batch *batch, bool last_batch)
+@@ -356,9 +474,18 @@ batch_flush(struct fd_batch *batch, bool last_batch)
      */
     fd_batch_finish_queries(batch);
  
@@ -441,7 +445,7 @@ index 067f057..c843b1c 100644
     batch_reset_resources(batch);
     /* NOTE: remove=false removes the batch from the hashtable, so future
      * lookups won't cache-hit a flushed batch, but leaves the weak reference
-@@ -386,6 +513,8 @@ batch_flush(struct fd_batch *batch, bool last_batch)
+@@ -390,6 +517,8 @@ batch_flush(struct fd_batch *batch, bool last_batch)
  
     fd_gmem_render_tiles(batch);
  
@@ -451,10 +455,10 @@ index 067f057..c843b1c 100644
  
     cleanup_submit(batch);
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.h b/src/gallium/drivers/freedreno/freedreno_batch.h
-index d2caec5..5269f68 100644
+index a5b0e15..b91de93 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.h
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.h
-@@ -312,6 +312,7 @@ struct fd_batch_subpass *fd_batch_create_subpass(struct fd_batch *batch) assert_
+@@ -313,6 +313,7 @@ struct fd_batch_subpass *fd_batch_create_subpass(struct fd_batch *batch) assert_
  void fd_batch_set_fb(struct fd_batch *batch, const struct pipe_framebuffer_state *pfb) assert_dt;
  
  void fd_batch_flush(struct fd_batch *batch) assert_dt;
@@ -536,7 +540,7 @@ index 837f03d..368c611 100644
     fd_batch_reference(&save_batch, ctx->batch);
     fd_batch_reference(&ctx->batch, batch);
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
-index a73121f..eef98bf 100644
+index d5508e8..f8066c0 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.c
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.c
 @@ -171,16 +171,31 @@ int
@@ -560,8 +564,8 @@ index a73121f..eef98bf 100644
 +      fd_screen_lock(ctx->screen);
 +      bo = fd_bo_ref(rsc->bo);
 +      fd_screen_unlock(ctx->screen);
-+   }
-+
+    }
+ 
 +   if (op & FD_BO_PREP_NOSYNC) {
 +      ret = fd_bo_cpu_prep(bo, ctx->pipe, op);
 +   } else {
@@ -569,8 +573,8 @@ index a73121f..eef98bf 100644
 +                     func, PRSC_ARGS(&rsc->b.b)) {
 +         ret = fd_bo_cpu_prep(bo, ctx->pipe, op);
 +      }
-    }
- 
++   }
++
 +   if (rsc->can_linearize)
 +      fd_bo_del(bo);
 +
@@ -585,7 +589,7 @@ index a73121f..eef98bf 100644
        /* a5xx has no clear_ubwc: zero the flags of the internal allocation on
         * the CPU (the flags plane is about 1/256 of the image). If the BO
         * can't be mapped, lay the resource out linear and allocate again.
-@@ -579,6 +595,186 @@ fd_resource_uncompress(struct fd_context *ctx, struct fd_resource *rsc, bool lin
+@@ -579,6 +595,213 @@ fd_resource_uncompress(struct fd_context *ctx, struct fd_resource *rsc, bool lin
     return fd_try_shadow_resource(ctx, rsc, 0, NULL, modifier);
  }
  
@@ -642,6 +646,22 @@ index a73121f..eef98bf 100644
 +   fd_bc_flush_writer(ctx, fd_resource(dst));
 +
 +   return !fd_resource_wait(ctx, fd_resource(dst), FD_BO_PREP_READ);
++}
++
++/* Is this an internal UBWC resource that still has to go linear before it can
++ * be bound as an image or exported?  Another context can be busy with either.
++ */
++bool
++fd_resource_needs_linear(struct fd_screen *screen, struct fd_resource *rsc)
++{
++   if (!rsc->can_linearize)
++      return false;
++
++   fd_screen_lock(screen);
++   bool needs_linear = !rsc->b.is_shared && rsc->layout.ubwc;
++   fd_screen_unlock(screen);
++
++   return needs_linear;
 +}
 +
 +/**
@@ -736,8 +756,8 @@ index a73121f..eef98bf 100644
 +         fd_screen_lock(screen);
 +      }
 +
-+      /* The storage can only have been replaced meanwhile by an upload or an
-+       * export (fd_try_shadow_resource()), which makes it linear too.
++      /* The storage can only have been replaced meanwhile by an export
++       * (fd_try_shadow_resource()), which makes it linear too.
 +       */
 +      if (ok && rsc->seqno == seqno) {
 +         /* The tracking stays with the resource: an unflushed batch that uses
@@ -759,9 +779,20 @@ index a73121f..eef98bf 100644
 +      /* There was no copy.  The batch may have taken the fence that the next
 +       * work of this context has to wait for, see fd_context_switch_to().
 +       */
-+      ctx->in_fence_fd = ctx->blit_batch->in_fence_fd;
-+      ctx->blit_batch->in_fence_fd = -1;
-+      fd_batch_reference(&ctx->blit_batch, NULL);
++      struct fd_batch *batch = ctx->blit_batch;
++
++      ctx->blit_batch = NULL;
++      ctx->in_fence_fd = batch->in_fence_fd;
++      batch->in_fence_fd = -1;
++
++      /* The fence every a5xx batch starts with holds a reference to the
++       * batch until it is flushed.  Drop that one too, or the empty batch
++       * keeps its slot in the shared batch cache.
++       */
++      if (batch->fence)
++         fd_pipe_fence_set_batch(batch->fence, NULL);
++
++      fd_batch_reference(&batch, NULL);
 +   }
 +
 +   pipe_resource_reference(&plin, NULL);
@@ -772,7 +803,7 @@ index a73121f..eef98bf 100644
  /**
   * Debug helper to hexdump a resource.
   */
-@@ -883,7 +1079,22 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
+@@ -883,7 +1106,22 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
      * splitting a batch.. for ex, mid-frame texture uploads to a tiled
      * texture.
      */
@@ -796,7 +827,7 @@ index a73121f..eef98bf 100644
        return resource_transfer_map_staging(pctx, prsc, level, usage, box, trans);
     } else if ((usage & PIPE_MAP_READ) && !fd_bo_is_cached(rsc->bo)) {
        perf_debug_ctx(ctx, "wc readback: prsc=%p, level=%u, usage=%x, box=%dx%d+%d,%d",
-@@ -1318,6 +1529,8 @@ alloc_resource_struct(struct pipe_screen *pscreen,
+@@ -1323,6 +1561,8 @@ alloc_resource_struct(struct pipe_screen *pscreen,
        free(rsc);
        return NULL;
     }
@@ -806,7 +837,7 @@ index a73121f..eef98bf 100644
     pipe_reference_init(&rsc->track->reference, 1);
  
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.h b/src/gallium/drivers/freedreno/freedreno_resource.h
-index 8e99427..98cc8c7 100644
+index 8e99427..5c69820 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.h
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.h
 @@ -78,6 +78,21 @@ struct fd_resource_tracking {
@@ -856,7 +887,7 @@ index 8e99427..98cc8c7 100644
     struct renderonly_scanout *scanout;
  
     /* reference to the resource holding stencil data for a z32_s8 texture */
-@@ -356,6 +382,16 @@ void fd_replace_buffer_storage(struct pipe_context *ctx,
+@@ -356,6 +382,18 @@ void fd_replace_buffer_storage(struct pipe_context *ctx,
  bool fd_resource_busy(struct pipe_screen *pscreen, struct pipe_resource *prsc,
                        unsigned usage);
  
@@ -868,6 +899,8 @@ index 8e99427..98cc8c7 100644
 +                                   struct util_dynarray *tracks);
 +void fd_resource_end_flush(struct fd_screen *screen,
 +                           struct util_dynarray *tracks);
++bool fd_resource_needs_linear(struct fd_screen *screen,
++                              struct fd_resource *rsc);
 +bool fd_resource_linearize(struct fd_context *ctx,
 +                           struct fd_resource *rsc) assert_dt;
  bool fd_resource_uncompress(struct fd_context *ctx,
@@ -891,7 +924,7 @@ index 46b7041..c9f0fac 100644
     uint8_t gen;      /* GPU (major) generation */
     uint32_t gpu_id;  /* 220, 305, etc */
 diff --git a/src/gallium/drivers/freedreno/freedreno_state.c b/src/gallium/drivers/freedreno/freedreno_state.c
-index 61a0e74..b5a6389 100644
+index 61a0e74..8e8c61b 100644
 --- a/src/gallium/drivers/freedreno/freedreno_state.c
 +++ b/src/gallium/drivers/freedreno/freedreno_state.c
 @@ -230,7 +230,8 @@ fd_set_shader_images(struct pipe_context *pctx, mesa_shader_stage shader,
@@ -904,11 +937,14 @@ index 61a0e74..b5a6389 100644
               * with a NULL resource instead of clearing enabled_mask: the
               * gen-specific emit (e.g. fd5_emit_images -> translate_image)
               * turns a NULL resource into a zeroed GPU descriptor, so no
-@@ -240,7 +241,7 @@ fd_set_shader_images(struct pipe_context *pctx, mesa_shader_stage shader,
+@@ -238,9 +239,8 @@ fd_set_shader_images(struct pipe_context *pctx, mesa_shader_stage shader,
+              * from an earlier draw.  (A release build would not be stopped
+              * by the assert that used to be inside uncompress.)
               */
-             if (ctx->screen->gen == 5 && img_rsc->layout.ubwc &&
-                 !img_rsc->b.is_shared &&
+-            if (ctx->screen->gen == 5 && img_rsc->layout.ubwc &&
+-                !img_rsc->b.is_shared &&
 -                !fd_resource_uncompress(ctx, img_rsc, true)) {
++            if (fd_resource_needs_linear(ctx->screen, img_rsc) &&
 +                !fd_resource_linearize(ctx, img_rsc)) {
                 perf_debug_ctx(ctx, "a5xx: linearize of UBWC image failed, binding null image\n");
                 pipe_resource_reference(&buf->resource, NULL);

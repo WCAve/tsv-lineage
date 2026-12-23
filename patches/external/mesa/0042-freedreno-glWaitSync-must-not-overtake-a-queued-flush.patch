@@ -16,14 +16,10 @@ the previous change, without it the token can be cleared too early and
 the wait may not end.
 
 This context flushes its own batches before it blocks. The other one may
-need a slot in the shared batch cache before it gets to its flush, and it
-can not evict batches of this context, so holding all 32 slots here
-would block both. A third context that holds all slots and never flushes
-can still do that.
-
-glClientWaitSync() for a fence of another context has the same problem
-with a full batch cache, and now asks the own driver thread to flush
-before it waits. A context that only polls (timeout 0) does not flush.
+need a slot in the shared batch cache before it gets to its flush, and
+it can not evict batches of this context, so holding every slot it can
+get would block both. A third context that holds all slots and never
+flushes can still do that.
 
 A flush made after glWaitSync() is not covered: this context can not
 flush the other one, and waiting for it could block forever. The same
@@ -38,32 +34,17 @@ picture, with this change the new one. Without the delay it was never
 seen.
 
 With the same delay and 32 framebuffers cleared before the wait, the
-second context hung in both calls without that flush; with it every
+second context hung in glWaitSync() without that flush; with it every
 picture is right.
 
 Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_fence.c b/src/gallium/drivers/freedreno/freedreno_fence.c
-index a184151..bfcee9d 100644
+index a184151..e1518aa 100644
 --- a/src/gallium/drivers/freedreno/freedreno_fence.c
 +++ b/src/gallium/drivers/freedreno/freedreno_fence.c
-@@ -52,6 +52,14 @@ fence_flush(struct pipe_context *pctx, struct pipe_fence_handle *fence,
-       if (!timeout)
-          return false;
- 
-+      /* Waiting for another context: it may need a slot in the shared batch
-+       * cache first, see fd_pipe_fence_server_sync().  This is the application
-+       * thread, so let our own driver thread do the flush.  (pipe_context::priv
-+       * is only set for a threaded context, and names the driver context.)
-+       */
-+      if (pctx && pctx->priv && pctx->priv != &fence->ctx->base)
-+         pctx->flush(pctx, NULL, PIPE_FLUSH_ASYNC);
-+
-       if (timeout == OS_TIMEOUT_INFINITE) {
-          util_queue_fence_wait(&fence->ready);
-       } else {
-@@ -212,12 +220,39 @@ fd_create_pipe_fence_fd(struct pipe_context *pctx, struct pipe_fence_handle **pf
+@@ -212,12 +212,39 @@ fd_create_pipe_fence_fd(struct pipe_context *pctx, struct pipe_fence_handle **pf
  
  void
  fd_pipe_fence_server_sync(struct pipe_context *pctx, struct pipe_fence_handle *fence, uint64_t value)
