@@ -15,20 +15,87 @@ there on the driver thread assertion.
 Use fd_resource_linearize(), which does neither. Exports of internal
 render targets keep working with threaded context. Buffers that are
 allocated shared (gralloc, AHardwareBuffer) never have internal UBWC, so
-nothing changes for them.
+their import and export do not change.
 
 A batch the application has not flushed is no longer flushed by the
 export. Its content reaches the exported buffer when the batch is
-flushed.
+flushed. An upload after the export can therefore find that batch, and
+must not give the resource new storage then: the importer would keep the
+old one. That rule now holds for every shared resource, also an imported
+one.
+
+Keep one slot of the batch cache for the auxiliary context. It has no
+batches of its own to evict, so with a full cache it would wait forever
+for the contexts that hold the slots.
 
 Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
+diff --git a/src/gallium/drivers/freedreno/freedreno_batch_cache.c b/src/gallium/drivers/freedreno/freedreno_batch_cache.c
+index dc308d2..1092c7d 100644
+--- a/src/gallium/drivers/freedreno/freedreno_batch_cache.c
++++ b/src/gallium/drivers/freedreno/freedreno_batch_cache.c
+@@ -372,9 +372,15 @@ alloc_batch_locked(struct fd_batch_cache *cache, struct fd_context *ctx,
+    struct fd_batch *batch;
+    uint32_t idx;
+ 
++   /* The last slot is for the auxiliary context.  It has no batches of its
++    * own that it could evict, and the contexts that hold all slots can be
++    * waiting for it.
++    */
++   uint32_t reserved = (ctx->flags & FD_CONTEXT_FLAG_AUX) ? 0 : 1u << 31;
++
+    fd_screen_assert_locked(ctx->screen);
+ 
+-   while ((idx = ffs(~cache->batch_mask)) == 0) {
++   while ((idx = ffs(~(cache->batch_mask | reserved))) == 0) {
+ #if 0
+       for (unsigned i = 0; i < ARRAY_SIZE(cache->batches); i++) {
+          batch = cache->batches[i];
+@@ -391,6 +397,8 @@ alloc_batch_locked(struct fd_batch_cache *cache, struct fd_context *ctx,
+        */
+       struct fd_batch *flush_batch = NULL;
+       for (unsigned i = 0; i < ARRAY_SIZE(cache->batches); i++) {
++         if (!cache->batches[i])
++            continue;
+          if (!flush_batch || (cache->batches[i]->seqno < flush_batch->seqno))
+             if (check_batch(cache->batches[i], ctx))
+                fd_batch_reference_locked(&flush_batch, cache->batches[i]);
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
-index 72e1bd2..956fa92 100644
+index 47f2326..6938311 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.c
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.c
-@@ -1296,6 +1296,35 @@ fd_resource_modifier(struct fd_resource *rsc)
+@@ -646,8 +646,8 @@ copy_to_linear(struct fd_context *ctx, struct pipe_resource *dst,
+ }
+ 
+ /**
+- * a5xx: give an internal UBWC texture a linear layout for a shader image bind
+- * (a5xx images have no UBWC).
++ * a5xx: give an internal UBWC texture a linear layout, for a shader image bind
++ * (a5xx images have no UBWC) or for an export.
+  *
+  * fd_try_shadow_resource() switches the storage first and fills it afterwards
+  * in this context's batch, and it flushes the batches of every context that
+@@ -735,8 +735,8 @@ fd_resource_linearize(struct fd_context *ctx, struct fd_resource *rsc)
+          fd_screen_lock(screen);
+       }
+ 
+-      /* The storage can only have been replaced meanwhile by an upload or an
+-       * export (fd_try_shadow_resource()), which makes it linear too.
++      /* Nothing replaces the storage of a UBWC resource meanwhile; check it
++       * anyway.
+        */
+       if (ok && rsc->seqno == seqno) {
+          /* The tracking stays with the resource: an unflushed batch that uses
+@@ -1128,6 +1128,7 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
+           * I think this scenario only comes up with rusticl.
+           */
+          if (needs_flush && !(usage & TC_TRANSFER_MAP_NO_INVALIDATE) &&
++             !rsc->b.is_shared && /* the importer would keep the old BO */
+                !(ctx->flags & PIPE_CONTEXT_COMPUTE_ONLY) &&
+                fd_try_shadow_resource(ctx, rsc, level, box, DRM_FORMAT_MOD_LINEAR)) {
+             needs_flush = busy = false;
+@@ -1312,6 +1313,35 @@ fd_resource_modifier(struct fd_resource *rsc)
     }
  }
  
@@ -64,7 +131,7 @@ index 72e1bd2..956fa92 100644
  static bool
  fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
                         struct pipe_resource *prsc, struct winsys_handle *handle,
-@@ -1314,20 +1343,9 @@ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
+@@ -1330,20 +1360,9 @@ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
      * shared and do NOT hand out the still-compressed BO under linear
      * metadata.  Already-imported UBWC buffers keep their modifier, as before.
      */
@@ -88,7 +155,7 @@ index 72e1bd2..956fa92 100644
     }
  
     rsc->b.is_shared = true;
-@@ -1415,24 +1433,8 @@ fd_resource_get_param(struct pipe_screen *pscreen,
+@@ -1431,24 +1450,8 @@ fd_resource_get_param(struct pipe_screen *pscreen,
         * compressed metadata.  If the transition fails the query fails too:
         * exporting would fail as well.
         */
