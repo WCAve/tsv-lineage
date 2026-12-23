@@ -12,10 +12,13 @@ while the first tile renders. The other tiles run with it off. Rendering
 such a batch in sysmem would be simpler, but a clear between two draws
 gives wrong pixels there.
 
-Two limits: a transform feedback pass that continues in a later batch
-still restarts at the beginning of the buffer, as each tile sets the
-stored offset back. And a buffer that is written twice in one batch shows
-its last content from the second tile on.
+The later tiles see the buffer as it is after the first one. So when a
+transform feedback pass starts writing a buffer that the batch already
+uses, flush the batch first.
+
+One limit: a transform feedback pass that continues in a later batch still
+restarts at the beginning of the buffer, as each tile sets the stored
+offset back.
 
 Assisted-by: LLM
 ---
@@ -106,5 +109,52 @@ index 53c16cf..26970be 100644
      */
     if (do_streamout && !emit->binning_pass)
        emit_stream_out(ring, s[VS].v, &l);
+diff --git a/src/gallium/drivers/freedreno/freedreno_draw.c b/src/gallium/drivers/freedreno/freedreno_draw.c
+index 837f03d..6b4ad9a 100644
+--- a/src/gallium/drivers/freedreno/freedreno_draw.c
++++ b/src/gallium/drivers/freedreno/freedreno_draw.c
+@@ -292,6 +292,29 @@ update_draw_stats(struct fd_context *ctx, const struct pipe_draw_info *info,
+    }
+ }
+ 
++/* a5xx writes the streamout in the first tile, but every tile runs all draws
++ * of the batch.  If the batch already uses a buffer that is about to be
++ * written from the start, the later tiles would see the new contents too
++ * early.
++ */
++static bool
++streamout_needs_new_batch(struct fd_context *ctx, struct fd_batch *batch)
++   assert_dt
++{
++   struct fd_streamout_stateobj *so = &ctx->streamout;
++
++   if (ctx->screen->gen != 5)
++      return false;
++
++   for (unsigned i = 0; i < so->num_targets; i++) {
++      if (so->targets[i] && (so->reset & (1 << i)) &&
++          batch_references_resource(batch, so->targets[i]->buffer))
++         return true;
++   }
++
++   return false;
++}
++
+ static void
+ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+             unsigned drawid_offset,
+@@ -344,6 +367,12 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+ 
+    struct fd_batch *batch = fd_context_batch_draw(ctx);
+ 
++   if (unlikely(streamout_needs_new_batch(ctx, batch))) {
++      fd_batch_flush(batch);
++      fd_batch_reference(&batch, NULL);
++      batch = fd_context_batch_draw(ctx);
++   }
++
+    batch_draw_tracking(batch, info, indirect);
+ 
+    while (unlikely(batch->flushed)) {
 -- 
 2.51.0

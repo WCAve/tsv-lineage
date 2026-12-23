@@ -13,25 +13,11 @@ constants are loaded from it.
 
 Assisted-by: LLM
 ---
-diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 73b4cbf..a4dd344 100644
---- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-+++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -1195,6 +1195,9 @@ fd5_mem_to_mem(struct fd_ringbuffer *ring, struct pipe_resource *dst,
-       dst_off += 4;
-       src_off += 4;
-    }
-+
-+   /* The copy may be read by the next packet, for ex. CP_LOAD_STATE4: */
-+   OUT_PKT7(ring, CP_WAIT_MEM_WRITES, 0);
- }
- 
- void
 diff --git a/src/gallium/drivers/freedreno/ir3/ir3_const.h b/src/gallium/drivers/freedreno/ir3/ir3_const.h
-index 29e418f..4750a9b 100644
+index 29e418f..9b22f51 100644
 --- a/src/gallium/drivers/freedreno/ir3/ir3_const.h
 +++ b/src/gallium/drivers/freedreno/ir3/ir3_const.h
-@@ -527,8 +527,10 @@ ir3_emit_driver_params(const struct ir3_shader_variant *v,
+@@ -527,8 +527,14 @@ ir3_emit_driver_params(const struct ir3_shader_variant *v,
        }
  
        /* copy index_bias or start from draw params: */
@@ -41,6 +27,10 @@ index 29e418f..4750a9b 100644
 +         ring, vertex_params_rsc,
 +         offsetof(struct ir3_driver_params_vs, vtxid_base), indirect->buffer,
 +         src_off, 1);
++
++      /* the constants are loaded from the copy right away: */
++      if (ctx->screen->gen == 5)
++         OUT_PKT7(ring, CP_WAIT_MEM_WRITES, 0);
  
        emit_const_prsc(ring, v, offset * 4, 0, vertex_params_area,
                        vertex_params_rsc);
