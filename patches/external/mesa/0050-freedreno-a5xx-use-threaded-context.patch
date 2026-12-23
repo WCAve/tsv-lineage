@@ -3,15 +3,18 @@ From: druby-luke <11366524+druby-luke@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 00:41:28 +0100
 Subject: [PATCH] freedreno/a5xx: use threaded context
 
-Wrap a5xx contexts in u_threaded_context, as a6xx does, so command
-stream encoding runs on a per-context driver thread instead of the
-application's GL thread. GALLIUM_THREAD=0 (debug.mesa.gallium.thread=0
-on Android) turns the threading off; the constbuf0 cap below stays.
+Wrap a5xx contexts in u_threaded_context, so command stream encoding
+runs on a driver thread per context instead of the application's GL
+thread. The auxiliary context stays as it is.
 
 u_threaded_context requires the prefer_real_buffer_in_constbuf0 screen
 cap, so set it for a5xx as well.
 
+GALLIUM_THREAD=0 (debug.mesa.gallium.thread=0 on Android) turns the
+threading off for contexts created after that. The cap stays set.
+
 Assisted-by: LLM
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_context.c b/src/gallium/drivers/freedreno/a5xx/fd5_context.c
 index 3fda7cb..d1f3e51 100644

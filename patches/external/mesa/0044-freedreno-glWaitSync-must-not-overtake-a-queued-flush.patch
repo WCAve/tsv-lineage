@@ -15,6 +15,16 @@ thread; tc clears tc_unflushed_batch_token::tc at that point. This needs
 the previous change, without it the token can be cleared too early and
 the wait may not end.
 
+This context flushes its own batches before it blocks. The other one may
+need a slot in the shared batch cache before it gets to its flush, and it
+can not evict batches of this context, so holding all 32 slots here
+would block both. A third context that holds all slots and never flushes
+can still do that.
+
+glClientWaitSync() for a fence of another context has the same problem
+with a full batch cache, and now asks the own driver thread to flush
+before it waits. A context that only polls (timeout 0) does not flush.
+
 A flush made after glWaitSync() is not covered: this context can not
 flush the other one, and waiting for it could block forever. The same
 goes for a glFlush() that glthread still holds back.
@@ -27,14 +37,40 @@ in the driver thread of the first context: the second one copied the old
 picture, with this change the new one. Without the delay it was never
 seen.
 
+With the same delay and 32 framebuffers cleared before the wait, the
+second context hung in both calls without that flush; with it every
+picture is right.
+
 Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_fence.c b/src/gallium/drivers/freedreno/freedreno_fence.c
-index a184151..d354206 100644
+index a184151..bfcee9d 100644
 --- a/src/gallium/drivers/freedreno/freedreno_fence.c
 +++ b/src/gallium/drivers/freedreno/freedreno_fence.c
-@@ -218,6 +218,19 @@ fd_pipe_fence_server_sync(struct pipe_context *pctx, struct pipe_fence_handle *f
+@@ -52,6 +52,14 @@ fence_flush(struct pipe_context *pctx, struct pipe_fence_handle *fence,
+       if (!timeout)
+          return false;
+ 
++      /* Waiting for another context: it may need a slot in the shared batch
++       * cache first, see fd_pipe_fence_server_sync().  This is the application
++       * thread, so let our own driver thread do the flush.  (pipe_context::priv
++       * is only set for a threaded context, and names the driver context.)
++       */
++      if (pctx && pctx->priv && pctx->priv != &fence->ctx->base)
++         pctx->flush(pctx, NULL, PIPE_FLUSH_ASYNC);
++
+       if (timeout == OS_TIMEOUT_INFINITE) {
+          util_queue_fence_wait(&fence->ready);
+       } else {
+@@ -212,12 +220,39 @@ fd_create_pipe_fence_fd(struct pipe_context *pctx, struct pipe_fence_handle **pf
+ 
+ void
+ fd_pipe_fence_server_sync(struct pipe_context *pctx, struct pipe_fence_handle *fence, uint64_t value)
++   in_dt
+ {
+    struct fd_context *ctx = fd_context(pctx);
+    assert(!value);
  
     MESA_TRACE_FUNC();
  
@@ -42,14 +78,27 @@ index a184151..d354206 100644
 +    * be queued on that context's driver thread, after its glFlush() returned.
 +    * Our next submit must not overtake it, so wait until it is submitted (not
 +    * until the GPU is done).  The token no longer names its context once the
-+    * batch with that flush is handed to the driver thread, so this wait ends.
-+    * While it still does, the flush is not queued.  We can not flush another
++    * batch with that flush is handed to the driver thread, so from then on the
++    * flush is queued.  While it still does, it is not.  We can not flush another
 +    * context, and waiting for it to do so could take forever, so a flush made
 +    * after this point is not covered.
 +    */
 +   if (fence->ctx != ctx && fence->tc_token &&
-+       !p_atomic_read(&fence->tc_token->tc))
++       !p_atomic_read(&fence->tc_token->tc) &&
++       !util_queue_fence_is_signalled(&fence->ready)) {
++      /* The other context may need a slot in the shared batch cache before it
++       * gets to that flush, and it can not evict our batches.  So do not hold
++       * any while we wait.
++       */
++      struct fd_batch *batch = fd_bc_last_batch(ctx);
++      if (batch) {
++         fd_bc_add_flush_deps(ctx, batch);
++         fd_batch_flush(batch);
++         fd_batch_reference(&batch, NULL);
++      }
++
 +      util_queue_fence_wait(&fence->ready);
++   }
 +
     /* NOTE: we don't expect the combination of fence-fd + async-flush-fence,
      * so timeout==0 is ok here:

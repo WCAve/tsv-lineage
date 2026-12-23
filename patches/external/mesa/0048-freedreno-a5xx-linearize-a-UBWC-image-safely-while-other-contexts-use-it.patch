@@ -15,9 +15,14 @@ bind the same texture as an image at the same time get wrong copies.
 
 Add fd_resource_linearize() for this rare change: copy into new storage,
 wait for the copy, then switch layout and BO together under the screen
-lock. Emit reads both under the same lock. This context waits for the
-GPU at that moment, one time for each texture; a texture without content
-is switched without a copy.
+lock. The context waits for the GPU at that moment, one time for each
+texture; a texture without content is switched without a copy.
+
+A sampler view of a resource that can switch (rsc->can_linearize) reads
+the layout and the BO together under the same lock and keeps them, with
+a reference to the BO. It does this again only when the seqno of the
+resource changes, so a draw takes no extra lock. Images are rare and
+take the lock at emit.
 
 Work of other contexts is not flushed from this thread and not dropped.
 An unflushed batch that has the resource as a target takes the layout
@@ -35,15 +40,15 @@ A context that still has the old storage in its emitted state sees a
 changed screen counter at its next draw or dispatch and emits its state
 again.
 
-__fd_resource_wait() holds a reference to the BO it waits for, because
-the switch can now drop it during the wait. A CPU map reads layout and BO
-under the screen lock as well.
+__fd_resource_wait() holds a reference to the BO of such a resource,
+because the switch can now drop it during the wait. A CPU map looks
+under the screen lock if the resource is linear by now.
 
 Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c b/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c
-index 240e539..d1f7760 100644
+index 240e539..f73f644 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c
 @@ -627,6 +627,7 @@ bool
@@ -86,7 +91,7 @@ index 240e539..d1f7760 100644
        assert(info->dst.resource->target != PIPE_BUFFER);
 +
 +      /* the layouts and the BOs come from the same storage, see
-+       * emit_textures() in fd5_emit.c
++       * fd_resource_linearize()
 +       */
 +      fd_screen_lock(ctx->screen);
 +      assert(!batch->dependents_mask);
@@ -105,77 +110,179 @@ index 240e539..d1f7760 100644
     /* Acc query state will have been dirtied by our fd_batch_update_queries, so
      * the ctx->batch may need to turn its queries back on.
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 73b4cbf..a6533bb 100644
+index 73b4cbf..22879ce 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -348,6 +348,14 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
-       OUT_RING(ring, CP_LOAD_STATE4_1_STATE_TYPE(ST4_CONSTANTS) |
-                         CP_LOAD_STATE4_1_EXT_SRC_ADDR(0));
-       OUT_RING(ring, CP_LOAD_STATE4_2_EXT_SRC_ADDR_HI(0));
-+
-+      /* Another context can switch a resource to new storage at any time
-+       * (fd_resource_linearize()), under the screen lock.  Build the
-+       * descriptors and read the BO they point at under the same lock, so a
-+       * descriptor always matches the BO it points at (as
-+       * fd6_texture_state() does).
-+       */
-+      fd_screen_lock(ctx->screen);
-       for (i = 0; i < tex->num_textures; i++) {
-          static const struct fd5_pipe_sampler_view dummy_view = {};
-          const struct fd5_pipe_sampler_view *view = &dummy_view;
-@@ -384,6 +392,7 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
-          OUT_RING(ring, view->texconst10);
-          OUT_RING(ring, view->texconst11);
-       }
-+      fd_screen_unlock(ctx->screen);
-    }
+@@ -360,7 +360,9 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
+          enum a5xx_tile_mode tile_mode = TILE5_LINEAR;
  
-    return needs_border;
+          if (view->base.texture)
+-            tile_mode = fd_resource(view->base.texture)->layout.tile_mode;
++            tile_mode = view->bo
++                           ? view->tile_mode
++                           : fd_resource(view->base.texture)->layout.tile_mode;
+ 
+          OUT_RING(ring,
+                   view->texconst0 | A5XX_TEX_CONST_0_TILE_MODE(tile_mode));
+@@ -371,7 +373,7 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
+             struct fd_resource *rsc = fd_resource(view->base.texture);
+             if (view->base.format == PIPE_FORMAT_X32_S8X24_UINT)
+                rsc = rsc->stencil;
+-            OUT_RELOC(ring, rsc->bo, view->offset,
++            OUT_RELOC(ring, view->bo ? view->bo : rsc->bo, view->offset,
+                       (uint64_t)view->texconst5 << 32, 0);
+          } else {
+             OUT_RING(ring, 0x00000000);
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_image.c b/src/gallium/drivers/freedreno/a5xx/fd5_image.c
-index 61dae7a..4130a4a 100644
+index 61dae7a..5b41449 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_image.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_image.c
-@@ -203,6 +203,8 @@ fd5_emit_images(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -203,6 +203,13 @@ fd5_emit_images(struct fd_context *ctx, struct fd_ringbuffer *ring,
     unsigned enabled_mask = so->enabled_mask;
     const struct ir3_ibo_mapping *m = &v->image_mapping;
  
-+   /* the layout and the BO come from the same storage, see emit_textures() */
++   if (!enabled_mask)
++      return;
++
++   /* the layout and the BO come from the same storage, see
++    * fd_resource_linearize()
++    */
 +   fd_screen_lock(ctx->screen);
     while (enabled_mask) {
        unsigned index = u_bit_scan(&enabled_mask);
        struct fd5_image img;
-@@ -214,4 +216,5 @@ fd5_emit_images(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -214,4 +221,5 @@ fd5_emit_images(struct fd_context *ctx, struct fd_ringbuffer *ring,
        emit_image_ssbo(ring, v->num_ssbos + index, &img,
                        shader);
     }
 +   fd_screen_unlock(ctx->screen);
  }
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_texture.c b/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
-index 15bea43..0f7c42b 100644
+index 15bea43..8e91828 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
-@@ -132,7 +132,9 @@ fd5_sampler_view_create(struct pipe_context *pctx, struct pipe_resource *prsc,
+@@ -131,28 +131,26 @@ fd5_sampler_view_create(struct pipe_context *pctx, struct pipe_resource *prsc,
+    return &so->base;
  }
  
- /* Build the texture constants from the current resource layout.  Called on
+-/* Build the texture constants from the current resource layout.  Called on
 - * the driver thread (emit), so it sees layout changes made there.
-+ * the driver thread (emit), so it sees layout changes made there, with the
-+ * screen lock held, so it sees no layout change in the middle (another
-+ * context changes the storage under that lock).
-  */
- void
- fd5_sampler_view_update(struct fd5_pipe_sampler_view *so)
-@@ -143,6 +145,8 @@ fd5_sampler_view_update(struct fd5_pipe_sampler_view *so)
-    enum pipe_format format = cso->format;
-    unsigned lvl, layers = 0;
+- */
+-void
+-fd5_sampler_view_update(struct fd5_pipe_sampler_view *so)
++static void
++fd5_sampler_view_destroy(struct pipe_context *pctx,
++                         struct pipe_sampler_view *view)
+ {
+-   const struct pipe_sampler_view *cso = &so->base;
+-   struct pipe_resource *prsc = cso->texture;
+-   struct fd_resource *rsc = fd_resource(prsc);
+-   enum pipe_format format = cso->format;
+-   unsigned lvl, layers = 0;
++   struct fd5_pipe_sampler_view *so = fd5_pipe_sampler_view(view);
  
-+   fd_screen_assert_locked(fd_screen(prsc->screen));
+-   if (format == PIPE_FORMAT_X32_S8X24_UINT) {
+-      rsc = rsc->stencil;
+-      format = rsc->b.b.format;
+-   }
++   if (so->bo)
++      fd_bo_del(so->bo);
+ 
+-   if (so->built && so->rsc_seqno == rsc->seqno)
+-      return;
++   pipe_resource_reference(&view->texture, NULL);
++   FREE(so);
++}
+ 
+-   so->rsc_seqno = rsc->seqno;
+-   so->built = true;
++static void
++build_texconst(struct fd5_pipe_sampler_view *so, struct fd_resource *rsc,
++               enum pipe_format format)
++{
++   const struct pipe_sampler_view *cso = &so->base;
++   struct pipe_resource *prsc = cso->texture;
++   unsigned lvl, layers = 0;
+ 
+    so->texconst0 = A5XX_TEX_CONST_0_FMT(fd5_pipe2tex(format)) |
+                    A5XX_TEX_CONST_0_SAMPLES(fd_msaa_samples(prsc->nr_samples)) |
+@@ -240,11 +238,55 @@ fd5_sampler_view_update(struct fd5_pipe_sampler_view *so)
+    }
+ }
+ 
++/* Build the texture constants from the current resource layout.  Called on
++ * the driver thread (emit), so it sees layout changes made there.
++ */
++void
++fd5_sampler_view_update(struct fd5_pipe_sampler_view *so)
++{
++   const struct pipe_sampler_view *cso = &so->base;
++   struct fd_resource *rsc = fd_resource(cso->texture);
++   enum pipe_format format = cso->format;
 +
-    if (format == PIPE_FORMAT_X32_S8X24_UINT) {
-       rsc = rsc->stencil;
-       format = rsc->b.b.format;
++   if (format == PIPE_FORMAT_X32_S8X24_UINT) {
++      rsc = rsc->stencil;
++      format = rsc->b.b.format;
++   }
++
++   /* A switch by another context changes the seqno before
++    * screen->storage_gen, and this context has read that one before the emit,
++    * see fd_context_check_storage().
++    */
++   if (so->built && so->rsc_seqno == p_atomic_read_relaxed(&rsc->seqno))
++      return;
++
++   if (rsc->can_linearize) {
++      struct fd_screen *screen = fd_screen(rsc->b.b.screen);
++      struct fd_bo *old_bo = so->bo;
++
++      fd_screen_lock(screen);
++      so->rsc_seqno = rsc->seqno;
++      so->bo = fd_bo_ref(rsc->bo);
++      so->tile_mode = rsc->layout.tile_mode;
++      build_texconst(so, rsc, format);
++      fd_screen_unlock(screen);
++
++      if (old_bo)
++         fd_bo_del(old_bo);
++   } else {
++      so->rsc_seqno = rsc->seqno;
++      build_texconst(so, rsc, format);
++   }
++
++   so->built = true;
++}
++
+ void
+ fd5_texture_init(struct pipe_context *pctx)
+ {
+    pctx->create_sampler_state = fd5_sampler_state_create;
+    pctx->bind_sampler_states = fd_sampler_states_bind;
+    pctx->create_sampler_view = fd5_sampler_view_create;
++   pctx->sampler_view_destroy = fd5_sampler_view_destroy;
+    pctx->set_sampler_views = fd_set_sampler_views;
+ }
+diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_texture.h b/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
+index 42f00d1..3643fbc 100644
+--- a/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
++++ b/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
+@@ -42,6 +42,14 @@ struct fd5_pipe_sampler_view {
+     */
+    uint16_t rsc_seqno;
+    bool built;
++   /* Only for a resource that another context can switch to new storage
++    * (rsc->can_linearize), else NULL: the BO, with a reference, and the tile
++    * mode that belong to the constants above.  They are read together under
++    * the screen lock, so emit needs no lock while the seqno still matches,
++    * and what it emits always belongs together.
++    */
++   struct fd_bo *bo;
++   enum a5xx_tile_mode tile_mode;
+ };
+ 
+ static inline struct fd5_pipe_sampler_view *
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.c b/src/gallium/drivers/freedreno/freedreno_batch.c
-index 067f057..ff0e533 100644
+index 067f057..c843b1c 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.c
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.c
 @@ -209,8 +209,8 @@ cleanup_submit(struct fd_batch *batch)
@@ -209,7 +316,7 @@ index 067f057..ff0e533 100644
 +{
 +   struct fd_resource_tracking *track = NULL;
 +
-+   if (!rsc->layout.ubwc)
++   if (!rsc->can_linearize || !rsc->layout.ubwc)
 +      return;
 +
 +   fd_resource_tracking_reference(&track, rsc->track);
@@ -429,16 +536,17 @@ index 837f03d..368c611 100644
     fd_batch_reference(&save_batch, ctx->batch);
     fd_batch_reference(&ctx->batch, batch);
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
-index a73121f..47f2326 100644
+index a73121f..eef98bf 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.c
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.c
-@@ -171,16 +171,27 @@ int
+@@ -171,16 +171,31 @@ int
  __fd_resource_wait(struct fd_context *ctx, struct fd_resource *rsc, unsigned op,
                     const char *func)
  {
 -   if (op & FD_BO_PREP_NOSYNC)
 -      return fd_bo_cpu_prep(rsc->bo, ctx->pipe, op);
 -
++   struct fd_bo *bo = rsc->bo;
     int ret;
  
 -   perf_time_ctx (ctx, 10000, "%s: a busy \"%" PRSC_FMT "\" BO stalled", func,
@@ -448,9 +556,11 @@ index a73121f..47f2326 100644
 +    * BO during the wait (fd_resource_linearize(), under the screen lock), so
 +    * hold a reference to the BO that is waited for:
 +    */
-+   fd_screen_lock(ctx->screen);
-+   struct fd_bo *bo = fd_bo_ref(rsc->bo);
-+   fd_screen_unlock(ctx->screen);
++   if (rsc->can_linearize) {
++      fd_screen_lock(ctx->screen);
++      bo = fd_bo_ref(rsc->bo);
++      fd_screen_unlock(ctx->screen);
++   }
 +
 +   if (op & FD_BO_PREP_NOSYNC) {
 +      ret = fd_bo_cpu_prep(bo, ctx->pipe, op);
@@ -461,12 +571,21 @@ index a73121f..47f2326 100644
 +      }
     }
  
-+   fd_bo_del(bo);
++   if (rsc->can_linearize)
++      fd_bo_del(bo);
 +
     return ret;
  }
  
-@@ -579,6 +590,184 @@ fd_resource_uncompress(struct fd_context *ctx, struct fd_resource *rsc, bool lin
+@@ -220,6 +235,7 @@ realloc_bo(struct fd_resource *rsc, uint32_t size)
+     * around the issue, but any memset value seems to.
+     */
+    if (rsc->layout.ubwc && screen->gen == 5) {
++      rsc->can_linearize = true;
+       /* a5xx has no clear_ubwc: zero the flags of the internal allocation on
+        * the CPU (the flags plane is about 1/256 of the image). If the BO
+        * can't be mapped, lay the resource out linear and allocate again.
+@@ -579,6 +595,186 @@ fd_resource_uncompress(struct fd_context *ctx, struct fd_resource *rsc, bool lin
     return fd_try_shadow_resource(ctx, rsc, 0, NULL, modifier);
  }
  
@@ -538,7 +657,8 @@ index a73121f..47f2326 100644
 + *  - copy into new storage and wait until the copy is done: another context's
 + *    submissions are not ordered after this one's;
 + *  - then switch layout and BO together, under the screen lock.  Under the
-+ *    same lock a5xx emit reads them for a texture, an image or a blit.
++ *    same lock a5xx emit reads them for an image or a blit, and a sampler
++ *    view reads them and keeps them, see fd5_sampler_view_update().
 + *
 + * Batches of another context are not flushed from this thread.  They do not
 + * have to be: an unflushed batch that renders to the resource (or only has it
@@ -573,6 +693,7 @@ index a73121f..47f2326 100644
 +   bool ok = true;
 +
 +   tc_assert_driver_thread(ctx->tc);
++   assert(rsc->can_linearize);
 +
 +   struct pipe_resource *plin =
 +      pscreen->resource_create_with_modifiers(pscreen, prsc, &modifier, 1);
@@ -624,7 +745,7 @@ index a73121f..47f2326 100644
 +          */
 +         SWAP(rsc->bo, lin->bo);
 +         SWAP(rsc->layout, lin->layout);
-+         rsc->seqno = seqno_next_u16(&screen->rsc_seqno);
++         p_atomic_set(&rsc->seqno, seqno_next_u16(&screen->rsc_seqno));
 +         p_atomic_inc(&screen->storage_gen);
 +      }
 +
@@ -651,13 +772,13 @@ index a73121f..47f2326 100644
  /**
   * Debug helper to hexdump a resource.
   */
-@@ -883,7 +1072,22 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
+@@ -883,7 +1079,22 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
      * splitting a batch.. for ex, mid-frame texture uploads to a tiled
      * texture.
      */
 -   if (rsc->layout.tile_mode) {
 +   bool tiled;
-+   if (ctx->screen->gen == 5 && prsc->target != PIPE_BUFFER) {
++   if (rsc->can_linearize) {
 +      /* Another context can switch a UBWC resource to linear storage
 +       * (fd_resource_linearize()), under the screen lock and never back.  So
 +       * if it is linear under the lock, the BO and the layout read below are
@@ -675,7 +796,7 @@ index a73121f..47f2326 100644
        return resource_transfer_map_staging(pctx, prsc, level, usage, box, trans);
     } else if ((usage & PIPE_MAP_READ) && !fd_bo_is_cached(rsc->bo)) {
        perf_debug_ctx(ctx, "wc readback: prsc=%p, level=%u, usage=%x, box=%dx%d+%d,%d",
-@@ -1318,6 +1522,8 @@ alloc_resource_struct(struct pipe_screen *pscreen,
+@@ -1318,6 +1529,8 @@ alloc_resource_struct(struct pipe_screen *pscreen,
        free(rsc);
        return NULL;
     }
@@ -685,7 +806,7 @@ index a73121f..47f2326 100644
     pipe_reference_init(&rsc->track->reference, 1);
  
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.h b/src/gallium/drivers/freedreno/freedreno_resource.h
-index 8e99427..93c30f7 100644
+index 8e99427..98cc8c7 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.h
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.h
 @@ -78,6 +78,21 @@ struct fd_resource_tracking {
@@ -721,7 +842,21 @@ index 8e99427..93c30f7 100644
        free(old_track);
     }
  
-@@ -356,6 +375,16 @@ void fd_replace_buffer_storage(struct pipe_context *ctx,
+@@ -109,6 +128,13 @@ struct fd_resource {
+    /* buffer range that has been initialized */
+    struct util_range valid_buffer_range;
+    bool valid;
++
++   /* a5xx: allocated with internal UBWC, so fd_resource_linearize() of any
++    * context can switch it to linear storage, under the screen lock.  Never
++    * changes after allocation, so a resource without it needs no lock.
++    */
++   bool can_linearize;
++
+    struct renderonly_scanout *scanout;
+ 
+    /* reference to the resource holding stencil data for a z32_s8 texture */
+@@ -356,6 +382,16 @@ void fd_replace_buffer_storage(struct pipe_context *ctx,
  bool fd_resource_busy(struct pipe_screen *pscreen, struct pipe_resource *prsc,
                        unsigned usage);
  
