@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: druby-luke <11366524+druby-luke@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:40:00 +0100
+Subject: [PATCH] pstore/ram: decode the old log from a copy in normal memory
+
+With ECC on, ramoops checks the log of the previous boot when it probes.
+The Reed-Solomon decoder reads every byte once per parity symbol, and the
+buffer is mapped uncached. For the 1 MiB region of the ThinkSmart View that
+takes 1.4 s of the kernel start after a reboot.
+
+Copy each block to normal memory, decode it there and write back only what
+was corrected. That takes 0.2 s.
+
+Assisted-by: LLM
+---
+diff --git a/fs/pstore/ram_core.c b/fs/pstore/ram_core.c
+--- a/fs/pstore/ram_core.c
++++ b/fs/pstore/ram_core.c
+@@ -160,10 +160,18 @@
+ 	struct persistent_ram_buffer *buffer = prz->buffer;
+ 	uint8_t *block;
+ 	uint8_t *par;
++	uint8_t *copy;
+ 
+ 	if (!prz->ecc_info.ecc_size)
+ 		return;
+ 
++	/*
++	 * The decoder reads every byte once per parity symbol. The buffer is
++	 * mapped uncached, so decode a copy and write back only corrections.
++	 * Without memory for the copy, decode in place.
++	 */
++	copy = kmalloc(prz->ecc_info.block_size, GFP_KERNEL);
++
+ 	block = buffer->data;
+ 	par = prz->par_buffer;
+ 	while (block < buffer->data + buffer_size(prz)) {
+@@ -171,8 +179,12 @@
+ 		int size = prz->ecc_info.block_size;
+ 		if (block + size > buffer->data + prz->buffer_size)
+ 			size = buffer->data + prz->buffer_size - block;
+-		numerr = persistent_ram_decode_rs8(prz, block, size, par);
++		if (copy)
++			memcpy_fromio(copy, block, size);
++		numerr = persistent_ram_decode_rs8(prz, copy ?: block, size, par);
+ 		if (numerr > 0) {
++			if (copy)
++				memcpy_toio(block, copy, size);
+ 			pr_devel("error in block %p, %d\n", block, numerr);
+ 			prz->corrected_bytes += numerr;
+ 		} else if (numerr < 0) {
+@@ -182,6 +194,8 @@
+ 		block += prz->ecc_info.block_size;
+ 		par += prz->ecc_info.ecc_size;
+ 	}
++
++	kfree(copy);
+ }
+ 
+ static int persistent_ram_init_ecc(struct persistent_ram_zone *prz,
+-- 
+2.51.0
