@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: druby-luke <11366524+druby-luke@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:18:20 +0100
+Subject: [PATCH] freedreno/a5xx: export internal UBWC targets without touching
+ other contexts
+
+An internal A506 UBWC render target goes linear when its modifier is
+queried for an export, or when it is exported. That runs on the
+auxiliary context, in the thread of the EGL caller, and used
+fd_try_shadow_resource(). It flushes the batches of every context that
+renders to the resource from that thread, and switches the storage
+before the content is there. With threaded context a debug build stops
+there on the driver thread assertion.
+
+Use fd_resource_linearize(), which does neither. Exports of internal
+render targets keep working with threaded context. Buffers that are
+allocated shared (gralloc, AHardwareBuffer) never have internal UBWC, so
+nothing changes for them.
+
+A batch the application has not flushed is no longer flushed by the
+export. Its content reaches the exported buffer when the batch is
+flushed.
+
+Assisted-by: LLM
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
+index 72e1bd2..956fa92 100644
+--- a/src/gallium/drivers/freedreno/freedreno_resource.c
++++ b/src/gallium/drivers/freedreno/freedreno_resource.c
+@@ -1296,6 +1296,35 @@ fd_resource_modifier(struct fd_resource *rsc)
+    }
+ }
+ 
++/* Give an internal A506 UBWC render target that is not shared yet its final,
++ * linear layout before anything about it is exported.
++ *
++ * A context can linearize it at the same time (fd_set_shader_images()), under
++ * the screen lock and never back.  So if it is linear under that lock, the
++ * layout and the BO the caller reads afterwards are the linear ones.
++ */
++static bool
++linearize_for_export(struct fd_screen *screen, struct fd_resource *rsc)
++{
++   if (rsc->b.b.target == PIPE_BUFFER || !screen->supports_a506_ubwc)
++      return true;
++
++   fd_screen_lock(screen);
++   bool pending = !rsc->b.is_shared && rsc->layout.ubwc;
++   fd_screen_unlock(screen);
++
++   if (!pending)
++      return true;
++
++   struct fd_context *actx = fd_screen_aux_context_get(&screen->base);
++   fd_context_access_begin(actx);
++   bool ok = fd_resource_linearize(actx, rsc);
++   fd_context_access_end(actx);
++   fd_screen_aux_context_put(&screen->base);
++
++   return ok;
++}
++
+ static bool
+ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
+                        struct pipe_resource *prsc, struct winsys_handle *handle,
+@@ -1314,20 +1343,9 @@ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
+     * shared and do NOT hand out the still-compressed BO under linear
+     * metadata.  Already-imported UBWC buffers keep their modifier, as before.
+     */
+-   if (prsc->target != PIPE_BUFFER && !rsc->b.is_shared &&
+-       fd_screen(pscreen)->supports_a506_ubwc &&
+-       rsc->layout.ubwc_layer_size) {
+-      struct fd_context *actx = fd_screen_aux_context_get(pscreen);
+-      /* re-check under the aux lock: a concurrent query/export may have
+-       * linearized the resource already (serialized, not incorrect) */
+-      bool ok = true;
+-      if (rsc->layout.ubwc_layer_size)
+-         ok = fd_resource_uncompress(actx, rsc, true);
+-      fd_screen_aux_context_put(pscreen);
+-      if (!ok) {
+-         debug_warning("a5xx: failed to linearize internal UBWC image for export");
+-         return false;
+-      }
++   if (!linearize_for_export(fd_screen(pscreen), rsc)) {
++      debug_warning("a5xx: failed to linearize internal UBWC image for export");
++      return false;
+    }
+ 
+    rsc->b.is_shared = true;
+@@ -1415,24 +1433,8 @@ fd_resource_get_param(struct pipe_screen *pscreen,
+        * compressed metadata.  If the transition fails the query fails too:
+        * exporting would fail as well.
+        */
+-      if (prsc->target != PIPE_BUFFER && !rsc->b.is_shared &&
+-          fd_screen(pscreen)->supports_a506_ubwc &&
+-          rsc->layout.ubwc_layer_size) {
+-         struct fd_context *actx = fd_screen_aux_context_get(pscreen);
+-         /* re-check under the aux lock: a concurrent query/export may have
+-          * linearized the resource already (serialized, not incorrect).
+-          * fd_resource_get_param is not assert_dt, so take the access cap
+-          * explicitly for the analysis (runtime exclusion is the aux lock). */
+-         bool ok = true;
+-         if (rsc->layout.ubwc_layer_size) {
+-            fd_context_access_begin(actx);
+-            ok = fd_resource_uncompress(actx, rsc, true);
+-            fd_context_access_end(actx);
+-         }
+-         fd_screen_aux_context_put(pscreen);
+-         if (!ok)
+-            return false;
+-      }
++      if (!linearize_for_export(fd_screen(pscreen), rsc))
++         return false;
+       *value = fd_resource_modifier(rsc);
+       return true;
+    case PIPE_RESOURCE_PARAM_NPLANES:
+-- 
+2.56.1
+
