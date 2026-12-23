@@ -7,6 +7,12 @@ tables also know 2 MiB blocks. Mapping a 16 MiB GPU buffer then writes 4096
 entries. Advertise 2 MiB as well, and let the msm driver put buffers of at
 least 2 MiB on a 2 MiB boundary, so that their edges fit in blocks too.
 
+When a block lands where smaller mappings have been, their empty page table
+is replaced and the TLB flushed. The map path did not have to touch the
+hardware so far, so it did not wake the IOMMU: with the IOMMU asleep the
+flush is an SError and a kernel panic. Wake it for blocks, like
+qcom_iommu_unmap() does.
+
 Measured on the ThinkSmart View with the IOMMU half alone: mapping a 16 MiB
 buffer takes 2.16 instead of 2.87 ms, unmapping 1.39 instead of 1.54 ms.
 
@@ -30,10 +36,9 @@ index 1badec3ca..30f66927e 100644
  
  		if (ret)
 diff --git a/drivers/iommu/arm/arm-smmu/qcom_iommu.c b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
-index 8ec0b2458..9247577c8 100644
 --- a/drivers/iommu/arm/arm-smmu/qcom_iommu.c
 +++ b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
-@@ -335,7 +335,8 @@ static struct iommu_domain *qcom_iommu_domain_alloc_paging(struct device *dev)
+@@ -335,7 +335,8 @@
  
  	mutex_init(&qcom_domain->init_mutex);
  	spin_lock_init(&qcom_domain->pgtbl_lock);
@@ -43,3 +48,23 @@ index 8ec0b2458..9247577c8 100644
  
  	return &qcom_domain->domain;
  }
+@@ -438,9 +439,19 @@
+ 	if (!ops)
+ 		return -ENODEV;
+ 
++	/*
++	 * A block can replace the empty page table that earlier, smaller
++	 * mappings left behind, and that flushes the TLB.  Make sure the
++	 * IOMMU is on for it, see qcom_iommu_unmap().
++	 */
++	if (pgsize > SZ_4K)
++		pm_runtime_get_sync(qcom_domain->iommu->dev);
+ 	spin_lock_irqsave(&qcom_domain->pgtbl_lock, flags);
+ 	ret = ops->map_pages(ops, iova, paddr, pgsize, pgcount, prot, GFP_ATOMIC, mapped);
+ 	spin_unlock_irqrestore(&qcom_domain->pgtbl_lock, flags);
++	if (pgsize > SZ_4K)
++		pm_runtime_put_autosuspend(qcom_domain->iommu->dev);
++
+ 	return ret;
+ }
+ 
