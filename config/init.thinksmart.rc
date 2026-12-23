@@ -60,7 +60,9 @@ on early-boot
     exec u:r:vendor_modprobe:s0 root system -- /vendor/bin/modprobe -s -d /vendor/lib/modules ath10k_sdio
 
 # Reduce frequency churn on the shared CPU policy without pinning its clock.
+# The kernel starts with the performance governor (BoardConfig.mk), so that Android boots at the top clock. From here on schedutil.
 on property:sys.boot_completed=1
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
     write /sys/devices/system/cpu/cpufreq/schedutil/rate_limit_us 5000
 
 # Performance mode (ThinkSmart settings > Performance, quick settings tile). ThinkSmartSettings writes

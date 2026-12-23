@@ -49,6 +49,7 @@ BOARD_KERNEL_CMDLINE := \
     panic=10 \
     reboot=warm \
     pstore.compress=none \
+    cpufreq.default_governor=performance \
     lk2nd.pass-simplefb=relocate,autorefresh
 
 THINKSMART_BOOT_CONSOLE ?= false
