@@ -38,6 +38,10 @@ on fs
     # slice_idle 0: no idling between requests, as usual for flash storage.
     write /sys/block/mmcblk0/queue/scheduler bfq
     write /sys/block/mmcblk0/queue/iosched/slice_idle 0
+
+    # Keep the eMMC host awake: its 50 ms runtime suspend costs about 15 ms at the
+    # next read and blocks CPU frequency changes while it switches clocks.
+    write /sys/devices/platform/soc@0/7824900.mmc/power/control on
     mount_all /vendor/etc/fstab.thinksmart --early
 
 on late-fs
