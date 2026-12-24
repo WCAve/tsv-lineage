@@ -1,15 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
 /*
  * Runs in the recovery before anything is written.
  *
- * The boot loader write-protects devinfo until the next reset of the eMMC. The eMMC protects groups of 8 MiB, so the
- * start of the system partition is protected too, and an update package hangs on its first write. The protection can
- * still be there when the recovery starts; it is gone when the boot loader starts the recovery directly, which it does
- * when misc says "boot-recovery".
+ * The stock boot loader write-protects devinfo until the next reset of the eMMC. The eMMC protects groups of 8 MiB, so
+ * the start of the system partition is protected too, and an update package hangs on its first write.
  *
- * Protected: restart the recovery once. Still protected after that: go on, and leave a line in the kernel log.
+ * The boot loader does not do this when misc says "boot-recovery": it then starts the recovery directly. After fastboot
+ * misc still says "bootonce-bootloader", and the recovery is started through lk2nd, with the protection on. So when the
+ * start of system is protected: write "boot-recovery" and restart, once.
  */
-#include <errno.h>
 #include <fcntl.h>
+#include <linux/hdreg.h>
 #include <linux/mmc/ioctl.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -18,13 +19,12 @@
 #include <sys/system_properties.h>
 #include <unistd.h>
 
+#include <bootimg.h>
+
 #define DISK "/dev/block/mmcblk0"
 #define SYSTEM "/dev/block/by-name/system"
+#define RECOVERY "/dev/block/by-name/recovery"
 #define MISC "/dev/block/by-name/misc"
-/* The vendor part of misc is 2 KiB to 16 KiB; Android itself does not use it here. */
-#define MARK_OFFSET 8192
-static const char kMark[16] = "tsv-wp-restart";
-
 #define MMC_SEND_WRITE_PROT_TYPE 31
 /* From linux/mmc/core.h, not exported: PRESENT | CRC | OPCODE (R1), ADTC command. */
 #define FLAGS_R1_ADTC ((1 << 0) | (1 << 2) | (1 << 4) | (1 << 5))
@@ -42,19 +42,13 @@ static void klog(const char *text) {
 
 /* First sector of the system partition on the disk, 0 when unknown. */
 static uint32_t system_start(void) {
-    char dev[64], path[128];
-    unsigned int start = 0;
-    ssize_t n = readlink(SYSTEM, dev, sizeof(dev) - 1);
-    FILE *f;
+    struct hd_geometry geo = {0};
+    int fd = open(SYSTEM, O_RDONLY | O_CLOEXEC);
 
-    if (n <= 0) return 0;
-    dev[n] = 0;
-    snprintf(path, sizeof(path), "/sys/class/block/%s/start", strrchr(dev, '/') ? strrchr(dev, '/') + 1 : dev);
-    f = fopen(path, "re");
-    if (!f) return 0;
-    if (fscanf(f, "%u", &start) != 1) start = 0;
-    fclose(f);
-    return start;
+    if (fd < 0) return 0;
+    if (ioctl(fd, HDIO_GETGEO, &geo)) geo.start = 0;
+    close(fd);
+    return geo.start;
 }
 
 /* 1 protected, 0 free, -1 not known. */
@@ -73,47 +67,54 @@ static int is_protected(uint32_t sector) {
     return ret ? -1 : (reply[7] & 3) != 0;
 }
 
-static int mark_is_set(int fd) {
-    char now[sizeof(kMark)] = {0};
+/*
+ * The restart starts the recovery partition. After "fastboot boot" that can be another recovery, for example of the
+ * factory. Boot loaders only add to the command line of an image, so ours is on the disk when its command line is part of
+ * the one this kernel got.
+ */
+static int same_recovery_on_disk(void) {
+    struct boot_img_hdr_v0 header;
+    char image[sizeof(header.cmdline) + 1] = {0}, line[4096] = {0};
+    int fd = open(RECOVERY, O_RDONLY | O_CLOEXEC);
+    ssize_t n;
 
-    return pread(fd, now, sizeof(now), MARK_OFFSET) == sizeof(now) && !memcmp(now, kMark, sizeof(now));
-}
-
-static int write_mark(int fd, const char *mark) {
-    return pwrite(fd, mark, sizeof(kMark), MARK_OFFSET) == sizeof(kMark) && !fsync(fd);
+    if (fd < 0) return 0;
+    n = pread(fd, &header, sizeof(header), 0);
+    close(fd);
+    if (n != sizeof(header) || memcmp(header.magic, BOOT_MAGIC, BOOT_MAGIC_SIZE)) return 0;
+    memcpy(image, header.cmdline, sizeof(header.cmdline));
+    fd = open("/proc/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    n = read(fd, line, sizeof(line) - 1);
+    close(fd);
+    return n > 0 && image[0] && strstr(line, image) != NULL;
 }
 
 int main(void) {
-    static const char none[sizeof(kMark)];
+    char command[32] = {0};
     uint32_t sector = system_start();
     int state = sector ? is_protected(sector) : -1;
-    int misc = open(MISC, O_RDWR | O_CLOEXEC);
+    int misc;
 
     if (state < 0) klog("write protection not readable");
-    if (misc < 0) {
-        klog("misc not available");
-        return 1;
-    }
-    if (state != 1) {
-        if (mark_is_set(misc)) write_mark(misc, none);
-        if (!state) klog("system is writable");
-    } else if (mark_is_set(misc)) {
-        write_mark(misc, none);
-        klog("system is still write-protected after a restart, an update will fail");
-    } else if (!write_mark(misc, kMark)) {
-        /* Without the mark this could restart for ever. */
-        klog("system is write-protected, mark not written, no restart");
-    } else if (pwrite(misc, kBootRecovery, sizeof(kBootRecovery), 0) != sizeof(kBootRecovery) || fsync(misc)) {
-        write_mark(misc, none);
-        klog("system is write-protected, command not written, no restart");
-    } else {
-        /* init keeps a command that is already there, such as an old "bootonce-bootloader": hence the write above. */
-        klog("system is write-protected, restarting the recovery");
-        close(misc);
-        __system_property_set("sys.powerctl", "reboot,recovery");
-        /* init waits for this program: it must end, or the restart is never handled. */
+    if (state != 1) return 0;
+    if (!same_recovery_on_disk()) {
+        klog("system is write-protected, another recovery on the disk, no restart");
         return 0;
     }
-    close(misc);
+    misc = open(MISC, O_RDWR | O_CLOEXEC);
+    if (misc < 0 || pread(misc, command, sizeof(command), 0) != sizeof(command)) {
+        klog("system is write-protected, misc not readable, no restart");
+    } else if (!strncmp(command, "boot-", 5)) {
+        /* The boot loader has seen this command already: another restart does not help. */
+        klog("system is write-protected, an update will fail");
+    } else if (pwrite(misc, kBootRecovery, sizeof(kBootRecovery), 0) != sizeof(kBootRecovery) || fsync(misc)) {
+        klog("system is write-protected, command not written, no restart");
+    } else {
+        klog("system is write-protected, restarting the recovery");
+        /* Not "reboot,recovery": that also leaves the recovery mode in the PMIC. */
+        __system_property_set("sys.powerctl", "reboot");
+    }
+    if (misc >= 0) close(misc);
     return 0;
 }
