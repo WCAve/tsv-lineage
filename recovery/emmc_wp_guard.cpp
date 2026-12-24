@@ -41,8 +41,8 @@ static void klog(const char *text) {
 }
 
 /* First sector of the system partition on the disk, 0 when unknown. */
-static uint32_t system_start(void) {
-    struct hd_geometry geo = {0};
+static uint32_t system_start() {
+    struct hd_geometry geo = {};
     int fd = open(SYSTEM, O_RDONLY | O_CLOEXEC);
 
     if (fd < 0) return 0;
@@ -53,13 +53,16 @@ static uint32_t system_start(void) {
 
 /* 1 protected, 0 free, -1 not known. */
 static int is_protected(uint32_t sector) {
-    uint8_t reply[8] = {0};
-    struct mmc_ioc_cmd cmd = {
-        .opcode = MMC_SEND_WRITE_PROT_TYPE, .arg = sector, .flags = FLAGS_R1_ADTC, .blksz = sizeof(reply), .blocks = 1,
-    };
+    uint8_t reply[8] = {};
+    struct mmc_ioc_cmd cmd = {};
     int fd = open(DISK, O_RDONLY | O_CLOEXEC), ret;
 
     if (fd < 0) return -1;
+    cmd.opcode = MMC_SEND_WRITE_PROT_TYPE;
+    cmd.arg = sector;
+    cmd.flags = FLAGS_R1_ADTC;
+    cmd.blksz = sizeof(reply);
+    cmd.blocks = 1;
     mmc_ioc_cmd_set_data(cmd, reply);
     ret = ioctl(fd, MMC_IOC_CMD, &cmd);
     close(fd);
@@ -72,9 +75,9 @@ static int is_protected(uint32_t sector) {
  * factory. Boot loaders only add to the command line of an image, so ours is on the disk when its command line is part of
  * the one this kernel got.
  */
-static int same_recovery_on_disk(void) {
+static int same_recovery_on_disk() {
     struct boot_img_hdr_v0 header;
-    char image[sizeof(header.cmdline) + 1] = {0}, line[4096] = {0};
+    char image[sizeof(header.cmdline) + 1] = {}, line[4096] = {};
     int fd = open(RECOVERY, O_RDONLY | O_CLOEXEC);
     ssize_t n;
 
@@ -90,8 +93,8 @@ static int same_recovery_on_disk(void) {
     return n > 0 && image[0] && strstr(line, image) != NULL;
 }
 
-int main(void) {
-    char command[32] = {0};
+int main() {
+    char command[32] = {};
     uint32_t sector = system_start();
     int state = sector ? is_protected(sector) : -1;
     int misc;
