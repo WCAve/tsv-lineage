@@ -3,7 +3,8 @@
  *
  * The boot loader write-protects devinfo until the next reset of the eMMC. The eMMC protects groups of 8 MiB, so the
  * start of the system partition is protected too, and an update package hangs on its first write. The protection can
- * still be there when the recovery starts; it is gone after one more start of the recovery.
+ * still be there when the recovery starts; it is gone when the boot loader starts the recovery directly, which it does
+ * when misc says "boot-recovery".
  *
  * Protected: restart the recovery once. Still protected after that: go on, and leave a line in the kernel log.
  */
@@ -27,6 +28,9 @@ static const char kMark[16] = "tsv-wp-restart";
 #define MMC_SEND_WRITE_PROT_TYPE 31
 /* From linux/mmc/core.h, not exported: PRESENT | CRC | OPCODE (R1), ADTC command. */
 #define FLAGS_R1_ADTC ((1 << 0) | (1 << 2) | (1 << 4) | (1 << 5))
+
+/* The command is the first field of misc. */
+static const char kBootRecovery[32] = "boot-recovery";
 
 static void klog(const char *text) {
     int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
@@ -99,7 +103,11 @@ int main(void) {
     } else if (!write_mark(misc, kMark)) {
         /* Without the mark this could restart for ever. */
         klog("system is write-protected, mark not written, no restart");
+    } else if (pwrite(misc, kBootRecovery, sizeof(kBootRecovery), 0) != sizeof(kBootRecovery) || fsync(misc)) {
+        write_mark(misc, none);
+        klog("system is write-protected, command not written, no restart");
     } else {
+        /* init keeps a command that is already there, such as an old "bootonce-bootloader": hence the write above. */
         klog("system is write-protected, restarting the recovery");
         close(misc);
         __system_property_set("sys.powerctl", "reboot,recovery");
