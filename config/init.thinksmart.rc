@@ -59,11 +59,31 @@ on early-boot
     # Start probing after firmware_mounts_complete so missing calibration files fail promptly.
     exec u:r:vendor_modprobe:s0 root system -- /vendor/bin/modprobe -s -d /vendor/lib/modules ath10k_sdio
 
-# Reduce frequency churn on the shared CPU policy without pinning its clock.
-# The kernel starts with the performance governor (BoardConfig.mk), so that Android boots at the top clock. From here on schedutil.
+# Boot Android at the top CPU clock, for at most 60 seconds. The timer sets the
+# governor back itself: init runs no property triggers while its boot is stuck.
+service vendor.boot-clock-timer /vendor/bin/sh -c "/vendor/bin/sleep 60; echo schedutil > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+    user root
+    group root
+    seclabel u:r:vendor_thinksmart_boot_clock:s0
+    disabled
+    oneshot
+
+on early-init
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor performance
+    start vendor.boot-clock-timer
+
 on property:sys.boot_completed=1
+    stop vendor.boot-clock-timer
+
+# Boot completed or time is up. The rate limit reduces frequency churn on the
+# shared CPU policy without pinning its clock.
+on property:init.svc.vendor.boot-clock-timer=stopped
     write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
     write /sys/devices/system/cpu/cpufreq/schedutil/rate_limit_us 5000
+
+# With the performance mode on, back to it: this rule runs after the one above.
+on property:init.svc.vendor.boot-clock-timer=stopped && property:vendor.tsv.perf_mode=1
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor performance
 
 # Performance mode (ThinkSmart settings > Performance, quick settings tile). ThinkSmartSettings writes
 # persist.sys.tsv.perf_mode; its system_ext init.tsvsettings.rc mirrors it into vendor.tsv.perf_mode.
