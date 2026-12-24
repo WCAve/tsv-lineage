@@ -13,15 +13,62 @@ such a batch in sysmem would be simpler, but a clear between two draws
 gives wrong pixels there.
 
 The later tiles see the buffer as it is after the first one. So when a
-transform feedback pass starts writing a buffer that the batch already
-uses, flush the batch first.
+transform feedback pass starts or resumes writing a buffer that the batch
+already uses, flush the batch first.
 
-One limit: a transform feedback pass that continues in a later batch still
-restarts at the beginning of the buffer, as each tile sets the stored
-offset back.
+Set the start offset once per batch, in the prologue. Every tile set it
+again, so a pass that continued in a later batch restarted at the
+beginning of the buffer.
 
 Assisted-by: LLM
 ---
+diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
+index 40917ef..1cd42f1 100644
+--- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
++++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
+@@ -726,24 +726,30 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+ 
+          struct fd_bo *offset_bo = fd_resource(target->offset_buf)->bo;
+ 
++         /* Every tile runs this cmdstream, so set the start offset once per
++          * batch, in the prologue.  Then offset_bo holds the end offset after
++          * the batch, and a pass that continues in a later batch goes on from
++          * there.  It is in dwords, as the HW writes it.
++          */
+          if (so->reset & (1 << i)) {
+             assert(so->offsets[i] == 0);
+ 
+-            OUT_PKT7(ring, CP_MEM_WRITE, 3);
+-            OUT_RELOC(ring, offset_bo, 0, 0, 0);
+-            OUT_RING(ring, target->base.buffer_offset);
++            struct fd_ringbuffer *prologue = fd_batch_get_prologue(ctx->batch);
+ 
+-            OUT_PKT4(ring, REG_A5XX_VPC_SO_BUFFER_OFFSET(i), 1);
+-            OUT_RING(ring, target->base.buffer_offset);
+-         } else {
+-            OUT_PKT7(ring, CP_MEM_TO_REG, 3);
+-            OUT_RING(ring,
+-                     CP_MEM_TO_REG_0_REG(REG_A5XX_VPC_SO_BUFFER_OFFSET(i)) |
+-                        CP_MEM_TO_REG_0_SHIFT_BY_2 | CP_MEM_TO_REG_0_UNK31 |
+-                        CP_MEM_TO_REG_0_CNT(0));
+-            OUT_RELOC(ring, offset_bo, 0, 0, 0);
++            OUT_PKT7(prologue, CP_MEM_WRITE, 3);
++            OUT_RELOC(prologue, offset_bo, 0, 0, 0);
++            OUT_RING(prologue, target->base.buffer_offset >> 2);
++
++            OUT_PKT7(prologue, CP_WAIT_MEM_WRITES, 0);
+          }
+ 
++         OUT_PKT7(ring, CP_MEM_TO_REG, 3);
++         OUT_RING(ring,
++                  CP_MEM_TO_REG_0_REG(REG_A5XX_VPC_SO_BUFFER_OFFSET(i)) |
++                     CP_MEM_TO_REG_0_SHIFT_BY_2 | CP_MEM_TO_REG_0_UNK31 |
++                     CP_MEM_TO_REG_0_CNT(0));
++         OUT_RELOC(ring, offset_bo, 0, 0, 0);
++
+          // After a draw HW would write the new offset to offset_bo
+          OUT_PKT4(ring, REG_A5XX_VPC_SO_FLUSH_BASE(i), 2);
+          OUT_RELOC(ring, offset_bo, 0, 0, 0);
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 index 4229eeb..351cf51 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
@@ -109,8 +156,23 @@ index 53c16cf..26970be 100644
      */
     if (do_streamout && !emit->binning_pass)
        emit_stream_out(ring, s[VS].v, &l);
+diff --git a/src/gallium/drivers/freedreno/freedreno_context.h b/src/gallium/drivers/freedreno/freedreno_context.h
+index ff038dc..323c6cb 100644
+--- a/src/gallium/drivers/freedreno/freedreno_context.h
++++ b/src/gallium/drivers/freedreno/freedreno_context.h
+@@ -87,6 +87,10 @@ struct fd_streamout_stateobj {
+    struct pipe_stream_output_target *targets[PIPE_MAX_SO_BUFFERS];
+    /* Bitmask of stream that should be reset. */
+    unsigned reset;
++   /* Bitmask of streams that were bound to continue, not reset, and that no
++    * draw has used since.
++    */
++   unsigned resumed;
+ 
+    unsigned num_targets;
+    /* Track offset from vtxcnt for streamout data.  This counter
 diff --git a/src/gallium/drivers/freedreno/freedreno_draw.c b/src/gallium/drivers/freedreno/freedreno_draw.c
-index 837f03d..6b4ad9a 100644
+index 368c611..a9fb4bb 100644
 --- a/src/gallium/drivers/freedreno/freedreno_draw.c
 +++ b/src/gallium/drivers/freedreno/freedreno_draw.c
 @@ -292,6 +292,29 @@ update_draw_stats(struct fd_context *ctx, const struct pipe_draw_info *info,
@@ -118,9 +180,9 @@ index 837f03d..6b4ad9a 100644
  }
  
 +/* a5xx writes the streamout in the first tile, but every tile runs all draws
-+ * of the batch.  If the batch already uses a buffer that is about to be
-+ * written from the start, the later tiles would see the new contents too
-+ * early.
++ * of the batch.  If the batch already uses a buffer when a transform feedback
++ * pass starts or resumes, the later tiles would see the new contents too
++ * early.  Between the draws of an active pass the app may not use the buffer.
 + */
 +static bool
 +streamout_needs_new_batch(struct fd_context *ctx, struct fd_batch *batch)
@@ -132,7 +194,7 @@ index 837f03d..6b4ad9a 100644
 +      return false;
 +
 +   for (unsigned i = 0; i < so->num_targets; i++) {
-+      if (so->targets[i] && (so->reset & (1 << i)) &&
++      if (so->targets[i] && ((so->reset | so->resumed) & (1 << i)) &&
 +          batch_references_resource(batch, so->targets[i]->buffer))
 +         return true;
 +   }
@@ -143,7 +205,7 @@ index 837f03d..6b4ad9a 100644
  static void
  fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
              unsigned drawid_offset,
-@@ -344,6 +367,12 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+@@ -346,6 +369,12 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
  
     struct fd_batch *batch = fd_context_batch_draw(ctx);
  
@@ -156,5 +218,26 @@ index 837f03d..6b4ad9a 100644
     batch_draw_tracking(batch, info, indirect);
  
     while (unlikely(batch->flushed)) {
+@@ -387,6 +416,7 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+       assert(num_draws == 1);
+       ctx->streamout.offsets[i] += draws[0].count;
+    }
++   ctx->streamout.resumed = 0;
+ 
+    assert(!batch->flushed);
+ 
+diff --git a/src/gallium/drivers/freedreno/freedreno_state.c b/src/gallium/drivers/freedreno/freedreno_state.c
+index b5a6389..05e5f33 100644
+--- a/src/gallium/drivers/freedreno/freedreno_state.c
++++ b/src/gallium/drivers/freedreno/freedreno_state.c
+@@ -697,6 +697,8 @@ fd_set_stream_output_targets(struct pipe_context *pctx, unsigned num_targets,
+       bool reset = (offsets[i] != (unsigned)-1);
+ 
+       so->reset |= (reset << i);
++      if (targets[i] && !reset)
++         so->resumed |= (1 << i);
+ 
+       if (targets[i]) {
+          fd_resource_set_usage(targets[i]->buffer, FD_DIRTY_STREAMOUT);
 -- 
 2.51.0
