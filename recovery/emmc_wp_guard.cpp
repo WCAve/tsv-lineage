@@ -72,19 +72,30 @@ static int is_protected(uint32_t sector) {
 
 /*
  * The restart starts the recovery partition. After "fastboot boot" that can be another recovery, for example of the
- * factory. Boot loaders only add to the command line of an image, so ours is on the disk when its command line is part of
- * the one this kernel got.
+ * factory. Boot loaders only add to the command line of an image, so a recovery whose command line is part of the one
+ * this kernel got is taken as ours. Another build with the same command line counts as ours too.
  */
 static int same_recovery_on_disk() {
     struct boot_img_hdr_v0 header;
     char image[sizeof(header.cmdline) + 1] = {}, line[4096] = {};
     int fd = open(RECOVERY, O_RDONLY | O_CLOEXEC);
+    uint8_t der[2] = {};
+    uint64_t page, end;
     ssize_t n;
 
     if (fd < 0) return 0;
     n = pread(fd, &header, sizeof(header), 0);
+    if (n != sizeof(header) || memcmp(header.magic, BOOT_MAGIC, BOOT_MAGIC_SIZE) || !header.page_size) {
+        close(fd);
+        return 0;
+    }
+    /* The stock boot loader starts a signed image. The signature (DER) follows the last page of the image. */
+    page = header.page_size;
+    end = page * (1 + (header.kernel_size + page - 1) / page + (header.ramdisk_size + page - 1) / page +
+                  (header.second_size + page - 1) / page);
+    n = pread(fd, der, sizeof(der), end);
     close(fd);
-    if (n != sizeof(header) || memcmp(header.magic, BOOT_MAGIC, BOOT_MAGIC_SIZE)) return 0;
+    if (n != sizeof(der) || der[0] != 0x30 || der[1] != 0x82) return 0;
     memcpy(image, header.cmdline, sizeof(header.cmdline));
     fd = open("/proc/cmdline", O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
@@ -102,7 +113,7 @@ int main() {
     if (state < 0) klog("write protection not readable");
     if (state != 1) return 0;
     if (!same_recovery_on_disk()) {
-        klog("system is write-protected, another recovery on the disk, no restart");
+        klog("system is write-protected, no signed recovery with this command line on the disk, no restart");
         return 0;
     }
     misc = open(MISC, O_RDWR | O_CLOEXEC);
@@ -116,7 +127,7 @@ int main() {
     } else {
         klog("system is write-protected, restarting the recovery");
         /* Not "reboot,recovery": that also leaves the recovery mode in the PMIC. */
-        __system_property_set("sys.powerctl", "reboot");
+        if (__system_property_set("sys.powerctl", "reboot")) klog("restart failed, an update will fail");
     }
     if (misc >= 0) close(misc);
     return 0;
