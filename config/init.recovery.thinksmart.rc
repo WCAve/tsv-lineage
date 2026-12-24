@@ -6,3 +6,8 @@ service watchdogd /system/bin/watchdogd 10 20
 
 on early-init
     setprop sys.usb.configfs 1
+
+# Before the recovery starts: an update cannot be written while the boot loader's
+# write protection is still on the start of the system partition.
+on fs
+    exec u:r:recovery:s0 root root -- /system/bin/emmc_wp_guard
