@@ -20,7 +20,10 @@ compatibility change.
 Fixes: 5eb5c72c72fe ("USB: gadget: ffs: fix mm lifetime handling")
 Cc: stable@vger.kernel.org
 Signed-off-by: Jeff Thomas Pampackal <jeff.pampackal@oss.qualcomm.com>
+Link: https://lore.kernel.org/r/20261218082340.3402819-3-jeff.pampackal@oss.qualcomm.com
 ---
+Patch 1/2 of the series only matters without CONFIG_MMU; arm64 always has it.
+
  drivers/usb/gadget/function/f_fs.c | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
