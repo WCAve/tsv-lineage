@@ -25,10 +25,10 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_draw.c b/src/gallium/drivers/freedreno/a5xx/fd5_draw.c
-index 4f0f47f..dcb7a4f 100644
+index 898cd3a16574ad88db9818aad42b8600a2d311da..0254b3b4eebdc9749e3940f700e26c0d171904ea 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_draw.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_draw.c
-@@ -301,8 +301,15 @@ fd5_clear(struct fd_context *ctx, enum fd_buffer_mask buffers,
+@@ -302,8 +302,15 @@ fd5_clear(struct fd_context *ctx, enum fd_buffer_mask buffers,
        if (buffers & FD_BUFFER_STENCIL)
           mask |= 0x2;
  
@@ -46,10 +46,10 @@ index 4f0f47f..dcb7a4f 100644
        OUT_PKT4(ring, REG_A5XX_RB_CLEAR_CNTL, 1);
        OUT_RING(ring,
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_format.c b/src/gallium/drivers/freedreno/a5xx/fd5_format.c
-index db58abd..1f936c9 100644
+index e29dd251a9ba211e6b5a4d793e864d42e1933c3b..47fe48f984e515a498def13985c8d62263675a1e 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_format.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_format.c
-@@ -376,6 +376,11 @@ fd5_pipe2depth(enum pipe_format format)
+@@ -392,6 +392,11 @@ fd5_pipe2depth(enum pipe_format format)
     case PIPE_FORMAT_Z32_FLOAT:
     case PIPE_FORMAT_Z32_FLOAT_S8X24_UINT:
        return DEPTH5_32;
@@ -62,7 +62,7 @@ index db58abd..1f936c9 100644
        return ~0;
     }
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
-index 6c94fc0..4229eeb 100644
+index 6c94fc0b8e381a6d4efb21872f026dbf11c10a07..4229eebed52b6374baeb25b105b03024e343d9c1 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 @@ -143,7 +143,11 @@ emit_zs(struct fd_ringbuffer *ring, struct pipe_surface *zsbuf,

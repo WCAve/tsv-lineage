@@ -16,11 +16,11 @@ again after it for the same reason.
 Assisted-by: LLM
 ---
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 73b4cbf..48af935 100644
+index ec3e34464eb708caa829c83d8415cddba4745a9c..ea9a415673b378b3acd72e2ac2108bd14e07d801 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -623,7 +623,17 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
-       OUT_RING(ring, A5XX_GRAS_CL_VPORT_ZSCALE_0(vp->scale[2]));
+@@ -657,7 +657,17 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+       OUT_RING(ring, A5XX_RB_VIEWPORT_ZCLAMP_FAR(zfar));
     }
  
 -   if (dirty & FD_DIRTY_PROG)
@@ -38,7 +38,7 @@ index 73b4cbf..48af935 100644
        fd5_program_emit(ctx, ring, emit);
  
     if (dirty & FD_DIRTY_RASTERIZER) {
-@@ -748,13 +758,6 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -800,13 +810,6 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
        OUT_RING(ring, 0);
        OUT_RING(ring, REG_A5XX_VPC_SO_BUF_CNTL);
        OUT_RING(ring, 0);
@@ -52,7 +52,7 @@ index 73b4cbf..48af935 100644
     }
  
     if (dirty & FD_DIRTY_BLEND) {
-@@ -820,7 +823,7 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -872,7 +875,7 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
     /* The program's HLSQ_UPDATE_CNTL write discards state loaded before it
      * that no draw has used yet, so reload it after the program.
      */
@@ -62,4 +62,5 @@ index 73b4cbf..48af935 100644
     if (reload || (ctx->dirty_shader[MESA_SHADER_VERTEX] & FD_DIRTY_SHADER_TEX)) {
        needs_border |=
 -- 
-2.51.0
+2.56.1
+

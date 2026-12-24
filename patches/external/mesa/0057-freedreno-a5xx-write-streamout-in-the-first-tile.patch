@@ -23,10 +23,10 @@ beginning of the buffer.
 Assisted-by: LLM
 ---
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 40917ef..1cd42f1 100644
+index f5a889fc5b1ed2f3ad5d7fa91d7e341a5f597528..83d996eb0efec820da25d7f51a017180b2a5e911 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -726,24 +726,30 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -775,25 +775,30 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
  
           struct fd_bo *offset_bo = fd_resource(target->offset_buf)->bo;
  
@@ -40,7 +40,8 @@ index 40917ef..1cd42f1 100644
  
 -            OUT_PKT7(ring, CP_MEM_WRITE, 3);
 -            OUT_RELOC(ring, offset_bo, 0, 0, 0);
--            OUT_RING(ring, target->base.buffer_offset);
+-            /* the counter is in dwords, VPC_SO_BUFFER_OFFSET in bytes: */
+-            OUT_RING(ring, target->base.buffer_offset >> 2);
 +            struct fd_ringbuffer *prologue = fd_batch_get_prologue(ctx->batch);
  
 -            OUT_PKT4(ring, REG_A5XX_VPC_SO_BUFFER_OFFSET(i), 1);
@@ -49,7 +50,7 @@ index 40917ef..1cd42f1 100644
 -            OUT_PKT7(ring, CP_MEM_TO_REG, 3);
 -            OUT_RING(ring,
 -                     CP_MEM_TO_REG_0_REG(REG_A5XX_VPC_SO_BUFFER_OFFSET(i)) |
--                        CP_MEM_TO_REG_0_SHIFT_BY_2 | CP_MEM_TO_REG_0_UNK31 |
+-                        CP_MEM_TO_REG_0_SHIFT_BY_2 | CP_MEM_TO_REG_0_WAIT_CACHE_FLUSH |
 -                        CP_MEM_TO_REG_0_CNT(0));
 -            OUT_RELOC(ring, offset_bo, 0, 0, 0);
 +            OUT_PKT7(prologue, CP_MEM_WRITE, 3);
@@ -62,7 +63,7 @@ index 40917ef..1cd42f1 100644
 +         OUT_PKT7(ring, CP_MEM_TO_REG, 3);
 +         OUT_RING(ring,
 +                  CP_MEM_TO_REG_0_REG(REG_A5XX_VPC_SO_BUFFER_OFFSET(i)) |
-+                     CP_MEM_TO_REG_0_SHIFT_BY_2 | CP_MEM_TO_REG_0_UNK31 |
++                     CP_MEM_TO_REG_0_SHIFT_BY_2 | CP_MEM_TO_REG_0_WAIT_CACHE_FLUSH |
 +                     CP_MEM_TO_REG_0_CNT(0));
 +         OUT_RELOC(ring, offset_bo, 0, 0, 0);
 +
@@ -70,7 +71,7 @@ index 40917ef..1cd42f1 100644
           OUT_PKT4(ring, REG_A5XX_VPC_SO_FLUSH_BASE(i), 2);
           OUT_RELOC(ring, offset_bo, 0, 0, 0);
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
-index 4229eeb..351cf51 100644
+index 4229eebed52b6374baeb25b105b03024e343d9c1..351cf51dbfc6a06fa7f1410400eb8d20fa1b78ab 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 @@ -264,6 +264,12 @@ use_hw_binning(struct fd_batch *batch)
@@ -130,7 +131,7 @@ index 4229eeb..351cf51 100644
     OUT_RING(ring, 0);
  
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_program.c b/src/gallium/drivers/freedreno/a5xx/fd5_program.c
-index 53c16cf..26970be 100644
+index 6fdf2322fb56a50307e13013627cee92cfe58ee3..8b8d222c8ad14b5627a88c34ca2c0a5a888c97ed 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_program.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_program.c
 @@ -425,9 +425,7 @@ fd5_program_emit(struct fd_context *ctx, struct fd_ringbuffer *ring,
@@ -157,7 +158,7 @@ index 53c16cf..26970be 100644
     if (do_streamout && !emit->binning_pass)
        emit_stream_out(ring, s[VS].v, &l);
 diff --git a/src/gallium/drivers/freedreno/freedreno_context.h b/src/gallium/drivers/freedreno/freedreno_context.h
-index ff038dc..323c6cb 100644
+index ff038dcc03399008971c10587a52f8e24c57620e..323c6cb5b0df12db52afc110f6fd58dc02dde017 100644
 --- a/src/gallium/drivers/freedreno/freedreno_context.h
 +++ b/src/gallium/drivers/freedreno/freedreno_context.h
 @@ -87,6 +87,10 @@ struct fd_streamout_stateobj {
@@ -172,11 +173,11 @@ index ff038dc..323c6cb 100644
     unsigned num_targets;
     /* Track offset from vtxcnt for streamout data.  This counter
 diff --git a/src/gallium/drivers/freedreno/freedreno_draw.c b/src/gallium/drivers/freedreno/freedreno_draw.c
-index 368c611..a9fb4bb 100644
+index d1d58576651230f43c13660493bee62eb6c05410..d4508f69b8616e1a8a778462a272e3bc55af5efd 100644
 --- a/src/gallium/drivers/freedreno/freedreno_draw.c
 +++ b/src/gallium/drivers/freedreno/freedreno_draw.c
-@@ -292,6 +292,29 @@ update_draw_stats(struct fd_context *ctx, const struct pipe_draw_info *info,
-    }
+@@ -317,6 +317,29 @@ needs_indirect_barrier(struct fd_batch *batch, struct pipe_resource *prsc)
+    return needs_barrier;
  }
  
 +/* a5xx writes the streamout in the first tile, but every tile runs all draws
@@ -205,9 +206,9 @@ index 368c611..a9fb4bb 100644
  static void
  fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
              unsigned drawid_offset,
-@@ -346,6 +369,12 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
- 
-    struct fd_batch *batch = fd_context_batch_draw(ctx);
+@@ -387,6 +410,12 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+       pctx->memory_barrier(pctx, PIPE_BARRIER_INDIRECT_BUFFER);
+    }
  
 +   if (unlikely(streamout_needs_new_batch(ctx, batch))) {
 +      fd_batch_flush(batch);
@@ -218,7 +219,7 @@ index 368c611..a9fb4bb 100644
     batch_draw_tracking(batch, info, indirect);
  
     while (unlikely(batch->flushed)) {
-@@ -387,6 +416,7 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+@@ -428,6 +457,7 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
        assert(num_draws == 1);
        ctx->streamout.offsets[i] += draws[0].count;
     }
@@ -227,10 +228,10 @@ index 368c611..a9fb4bb 100644
     assert(!batch->flushed);
  
 diff --git a/src/gallium/drivers/freedreno/freedreno_state.c b/src/gallium/drivers/freedreno/freedreno_state.c
-index b5a6389..05e5f33 100644
+index 8e8c61b5159eb59758312b395d5e95f24862991f..586f15c8db47ed5efffba865d704fcc6859990f0 100644
 --- a/src/gallium/drivers/freedreno/freedreno_state.c
 +++ b/src/gallium/drivers/freedreno/freedreno_state.c
-@@ -697,6 +697,8 @@ fd_set_stream_output_targets(struct pipe_context *pctx, unsigned num_targets,
+@@ -696,6 +696,8 @@ fd_set_stream_output_targets(struct pipe_context *pctx, unsigned num_targets,
        bool reset = (offsets[i] != (unsigned)-1);
  
        so->reset |= (reset << i);
@@ -240,4 +241,5 @@ index b5a6389..05e5f33 100644
        if (targets[i]) {
           fd_resource_set_usage(targets[i]->buffer, FD_DIRTY_STREAMOUT);
 -- 
-2.51.0
+2.56.1
+

@@ -18,7 +18,7 @@ Assisted-by: LLM
  1 file changed, 13 insertions(+)
 
 diff --git a/src/egl/drivers/dri2/platform_android.c b/src/egl/drivers/dri2/platform_android.c
-index f80484f..e689d45 100644
+index 5da2a2523b04297417a9b1796a6c84ee45e94c14..aa87dac320f956bffc0819a9dc7e1a97319cb4d9 100644
 --- a/src/egl/drivers/dri2/platform_android.c
 +++ b/src/egl/drivers/dri2/platform_android.c
 @@ -42,6 +42,7 @@
@@ -29,7 +29,7 @@ index f80484f..e689d45 100644
  
  #include "main/glconfig.h"
  #include "egl_dri2.h"
-@@ -815,6 +816,15 @@ droid_add_configs_for_visuals(_EGLDisplay *disp)
+@@ -818,6 +819,15 @@ droid_add_configs_for_visuals(_EGLDisplay *disp)
      * (chadversary) testing on Android Nougat, this was good enough to pacify
      * the buggy clients.
      */
@@ -45,7 +45,7 @@ index f80484f..e689d45 100644
     bool has_rgba = false;
     for (int i = 0; i < ARRAY_SIZE(visuals); i++) {
        /* Only enable BGRA configs when RGBA is not available. BGRA configs are
-@@ -834,6 +844,9 @@ droid_add_configs_for_visuals(_EGLDisplay *disp)
+@@ -837,6 +847,9 @@ droid_add_configs_for_visuals(_EGLDisplay *disp)
           if (linear_format != visuals[i].pipe_format)
              continue;
  

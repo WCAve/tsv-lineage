@@ -41,7 +41,7 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_fence.c b/src/gallium/drivers/freedreno/freedreno_fence.c
-index a184151..e1518aa 100644
+index a1841518f928205ce43dc0c703947c84d14e1a36..e1518aa3ef5569a272d2996cbd3278e7ec44a8cf 100644
 --- a/src/gallium/drivers/freedreno/freedreno_fence.c
 +++ b/src/gallium/drivers/freedreno/freedreno_fence.c
 @@ -212,12 +212,39 @@ fd_create_pipe_fence_fd(struct pipe_context *pctx, struct pipe_fence_handle **pf

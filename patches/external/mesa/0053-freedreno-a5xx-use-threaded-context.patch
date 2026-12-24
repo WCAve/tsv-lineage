@@ -17,7 +17,7 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_context.c b/src/gallium/drivers/freedreno/a5xx/fd5_context.c
-index 3fda7cb..d1f3e51 100644
+index 3fda7cb5320bc0358698c195ef18f3e7d369509c..d1f3e5126ac25d65eb853f4ba8b8c7f840d89d04 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_context.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_context.c
 @@ -96,5 +96,5 @@ fd5_context_create(struct pipe_screen *pscreen, void *priv,
@@ -28,7 +28,7 @@ index 3fda7cb..d1f3e51 100644
 +   return fd_context_init_tc(pctx, flags);
  }
 diff --git a/src/gallium/drivers/freedreno/freedreno_screen.c b/src/gallium/drivers/freedreno/freedreno_screen.c
-index ff34e38..2a2465c 100644
+index aed8cabab91af42ff36f4099c69440f0e4e6e4bc..da98b9c1958e1ed62dfb98766610c795ea1a9344 100644
 --- a/src/gallium/drivers/freedreno/freedreno_screen.c
 +++ b/src/gallium/drivers/freedreno/freedreno_screen.c
 @@ -386,7 +386,7 @@ fd_init_screen_caps(struct fd_screen *screen)

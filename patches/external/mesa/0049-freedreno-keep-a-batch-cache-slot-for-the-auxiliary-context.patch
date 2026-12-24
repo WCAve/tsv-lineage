@@ -14,7 +14,7 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch_cache.c b/src/gallium/drivers/freedreno/freedreno_batch_cache.c
-index dc308d2..1092c7d 100644
+index dc308d27238a1f946d0291a743830824a33eb99f..1092c7d47ef100308391e6db47c58c03fae99482 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch_cache.c
 +++ b/src/gallium/drivers/freedreno/freedreno_batch_cache.c
 @@ -372,9 +372,15 @@ alloc_batch_locked(struct fd_batch_cache *cache, struct fd_context *ctx,

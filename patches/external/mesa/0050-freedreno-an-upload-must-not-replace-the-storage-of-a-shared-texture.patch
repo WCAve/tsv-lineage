@@ -18,10 +18,10 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
-index a73121f..8583508 100644
+index eeec51d6dd7066507b46fb9837f9f15f1b407cc7..81a5a7ab4a91b113982bc8e6abee4d0dfcd4ae3a 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.c
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.c
-@@ -436,6 +436,16 @@ fd_try_shadow_resource(struct fd_context *ctx, struct fd_resource *rsc,
+@@ -453,6 +453,16 @@ fd_try_shadow_resource(struct fd_context *ctx, struct fd_resource *rsc,
  
     fd_screen_lock(ctx->screen);
  
@@ -38,7 +38,7 @@ index a73121f..8583508 100644
     /* Swap the backing bo's, so shadow becomes the old buffer,
      * blit from shadow to new buffer.  From here on out, we
      * cannot fail.
-@@ -852,6 +862,17 @@ resource_transfer_map_unsync(struct pipe_context *pctx,
+@@ -1076,6 +1086,17 @@ resource_transfer_map_unsync(struct pipe_context *pctx,
     return buf + offset;
  }
  
@@ -56,7 +56,7 @@ index a73121f..8583508 100644
  /**
   * Note, with threaded_context, resource_transfer_map() is only called
   * in driver thread, but resource_transfer_map_unsync() can be called in
-@@ -917,6 +938,8 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
+@@ -1156,6 +1177,8 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
            * Compute-only contexts don't have GMEM tile passes, so the simpler
            * staging path is better.
            *
@@ -65,7 +65,7 @@ index a73121f..8583508 100644
            * TODO if a resource is shared across contexts with no clear
            * barrier transition, the staging path could be problematic, since
            * another thread could race a read reference on the resource after
-@@ -925,6 +948,7 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
+@@ -1164,6 +1187,7 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
            */
           if (needs_flush && !(usage & TC_TRANSFER_MAP_NO_INVALIDATE) &&
                 !(ctx->flags & PIPE_CONTEXT_COMPUTE_ONLY) &&
@@ -73,7 +73,7 @@ index a73121f..8583508 100644
                 fd_try_shadow_resource(ctx, rsc, level, box, DRM_FORMAT_MOD_LINEAR)) {
              needs_flush = busy = false;
              ctx->stats.shadow_uploads++;
-@@ -1142,24 +1166,31 @@ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
+@@ -1389,24 +1413,31 @@ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
        }
     }
  

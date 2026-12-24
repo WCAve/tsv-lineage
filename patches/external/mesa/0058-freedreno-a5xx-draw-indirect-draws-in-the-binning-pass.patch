@@ -13,7 +13,7 @@ Take the mode of the pass, as direct draws do.
 Assisted-by: LLM
 ---
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_draw.h b/src/gallium/drivers/freedreno/a5xx/fd5_draw.h
-index ca586e9..9b34a7b 100644
+index ca586e9b6ff427ea7ee6f72b103a5d79dac0113d..9b34a7b340d9ea21d5c3a60c631cb6903c2b330a 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_draw.h
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_draw.h
 @@ -21,6 +21,23 @@
@@ -87,4 +87,5 @@ index ca586e9..9b34a7b 100644
        }
  
 -- 
-2.51.0
+2.56.1
+

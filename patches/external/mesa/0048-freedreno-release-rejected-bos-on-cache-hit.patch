@@ -19,9 +19,10 @@ Fixes: 5136f25667a ("freedreno/drm: Rework batch BO delete")
 Generated-by: LLM
 
 diff --git a/src/freedreno/drm/freedreno_bo_cache.c b/src/freedreno/drm/freedreno_bo_cache.c
+index fc9e35fa52cb67aaa4d352f860a8e9dd0c7df54e..6adfd0299b59a5f64a5de396bb6a4c6080ef2e96 100644
 --- a/src/freedreno/drm/freedreno_bo_cache.c
 +++ b/src/freedreno/drm/freedreno_bo_cache.c
-@@ -261,6 +261,7 @@ fd_bo_cache_alloc(struct fd_bo_cache *cache, uint32_t *size, uint32_t flags)
+@@ -261,6 +261,7 @@ retry:
           bo->reloc_flags = FD_RELOC_FLAGS_INIT;
           BO_CACHE_INC(bucket, hits);
           fd_alloc_log(bo, FD_ALLOC_CACHE, FD_ALLOC_ACTIVE);
@@ -29,3 +30,6 @@ diff --git a/src/freedreno/drm/freedreno_bo_cache.c b/src/freedreno/drm/freedren
           return bo;
        }
        BO_CACHE_INC(bucket, misses);
+-- 
+2.56.1
+

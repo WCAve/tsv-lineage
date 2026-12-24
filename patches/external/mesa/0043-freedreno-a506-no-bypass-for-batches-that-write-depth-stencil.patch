@@ -20,10 +20,10 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_gmem.c b/src/gallium/drivers/freedreno/freedreno_gmem.c
-index 8704987..acef3c4 100644
+index 56100493cc8a71d7136d3df4e20c63c7db79474b..82ff413492f9bb0bbe90af38e76029ac5fcdc5ff 100644
 --- a/src/gallium/drivers/freedreno/freedreno_gmem.c
 +++ b/src/gallium/drivers/freedreno/freedreno_gmem.c
-@@ -759,10 +759,13 @@ fd_gmem_render_tiles(struct fd_batch *batch)
+@@ -808,10 +808,13 @@ fd_gmem_render_tiles(struct fd_batch *batch)
      * that (16 small draws and 16 full-target ones look the same), so the
      * decision uses the samples this render target's earlier batches wrote.
      * Batches that clear, or restore depth/stencil, keep the existing choice.

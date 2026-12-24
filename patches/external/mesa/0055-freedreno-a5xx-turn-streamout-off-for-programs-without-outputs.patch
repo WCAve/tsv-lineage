@@ -13,10 +13,10 @@ Turn it off for every such draw in a batch that has used streamout.
 Assisted-by: LLM
 ---
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_draw.c b/src/gallium/drivers/freedreno/a5xx/fd5_draw.c
-index dcb7a4f..380a407 100644
+index 0254b3b4eebdc9749e3940f700e26c0d171904ea..d20bcfc6477d7f86c53145aac47ba834b71f7c76 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_draw.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_draw.c
-@@ -120,6 +120,8 @@ fd5_draw_vbo(struct fd_context *ctx, const struct pipe_draw_info *info,
+@@ -121,6 +121,8 @@ fd5_draw_vbo(struct fd_context *ctx, const struct pipe_draw_info *info,
     draw_impl(ctx, ctx->batch->binning, &emit, index_offset);
  
     if (emit.streamout_mask) {
@@ -26,10 +26,10 @@ index dcb7a4f..380a407 100644
  
        for (unsigned i = 0; i < PIPE_MAX_SO_BUFFERS; i++) {
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 48af935..6e504b3 100644
+index ea9a415673b378b3acd72e2ac2108bd14e07d801..f5a889fc5b1ed2f3ad5d7fa91d7e341a5f597528 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -752,7 +752,10 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -804,7 +804,10 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
        }
     }
  
@@ -42,7 +42,7 @@ index 48af935..6e504b3 100644
        OUT_RING(ring, REG_A5XX_VPC_SO_CNTL);
        OUT_RING(ring, 0);
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.h b/src/gallium/drivers/freedreno/freedreno_batch.h
-index d2caec5..a5b0e15 100644
+index 5269f6860a0c523291bee1668e4b75d67a95dc2d..b91de93479042bde2f90eaef359c944b662bb006 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.h
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.h
 @@ -114,6 +114,7 @@ struct fd_batch {
@@ -54,4 +54,5 @@ index d2caec5..a5b0e15 100644
     /* Keep track if WAIT_FOR_IDLE is needed for registers we need
      * to update via RMW:
 -- 
-2.51.0
+2.56.1
+

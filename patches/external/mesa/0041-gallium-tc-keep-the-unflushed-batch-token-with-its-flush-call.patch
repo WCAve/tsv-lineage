@@ -24,10 +24,10 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/auxiliary/util/u_threaded_context.c b/src/gallium/auxiliary/util/u_threaded_context.c
-index 481401c..ee9ab4c 100644
+index 8896a439d62b020216db9eb24713efc73d69ea96..ad995c5987facf855599ba620bddedc42773ebcd 100644
 --- a/src/gallium/auxiliary/util/u_threaded_context.c
 +++ b/src/gallium/auxiliary/util/u_threaded_context.c
-@@ -3717,6 +3717,17 @@ tc_flush(struct pipe_context *_pipe, struct pipe_fence_handle **fence,
+@@ -4128,6 +4128,17 @@ tc_flush(struct pipe_context *_pipe, struct pipe_fence_handle **fence,
        if (fence) {
           struct tc_batch *next = &tc->batch_slots[tc->next];
  

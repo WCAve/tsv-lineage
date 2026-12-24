@@ -24,7 +24,7 @@ context is adapted to patch 0022, and the comment hunk of upstream does
 not apply here. The same pixel loss was seen on an A506.]
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.h b/src/gallium/drivers/freedreno/a5xx/fd5_emit.h
-index bf5d5aa..b9a3216 100644
+index bf5d5aa971c93e2cae24ebb99f4a362c8e634f72..b9a3216cce1651622906dfed7eec55b1aa0ff42d 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.h
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.h
 @@ -190,10 +190,8 @@ fd5_emit_render_cntl(struct fd_context *ctx, bool blit, bool binning) assert_dt

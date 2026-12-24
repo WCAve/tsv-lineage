@@ -52,7 +52,7 @@ Assisted-by: LLM
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c b/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c
-index 240e539..f73f644 100644
+index 240e5394e7b1d0bcfb56dd77eaa8fd6de40643e2..f73f64489db4ead1e9f2ed3f85bf28e40ae75ba9 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_blitter.c
 @@ -627,6 +627,7 @@ bool
@@ -114,10 +114,10 @@ index 240e539..f73f644 100644
     /* Acc query state will have been dirtied by our fd_batch_update_queries, so
      * the ctx->batch may need to turn its queries back on.
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 6e504b3..40917ef 100644
+index 229938efea26601acc8dfcd81d9137a8787cf47f..ec3e34464eb708caa829c83d8415cddba4745a9c 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -360,7 +360,9 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -361,7 +361,9 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
           enum a5xx_tile_mode tile_mode = TILE5_LINEAR;
  
           if (view->base.texture)
@@ -128,7 +128,7 @@ index 6e504b3..40917ef 100644
  
           OUT_RING(ring,
                    view->texconst0 | A5XX_TEX_CONST_0_TILE_MODE(tile_mode));
-@@ -371,7 +373,7 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -372,7 +374,7 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
              struct fd_resource *rsc = fd_resource(view->base.texture);
              if (view->base.format == PIPE_FORMAT_X32_S8X24_UINT)
                 rsc = rsc->stencil;
@@ -138,7 +138,7 @@ index 6e504b3..40917ef 100644
           } else {
              OUT_RING(ring, 0x00000000);
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_image.c b/src/gallium/drivers/freedreno/a5xx/fd5_image.c
-index 61dae7a..5b41449 100644
+index 61dae7adf446a549aecc0a660ac16e1f211648e7..5b414492bb4cea6958be496ad3b7c479f6d2bdf7 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_image.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_image.c
 @@ -203,6 +203,13 @@ fd5_emit_images(struct fd_context *ctx, struct fd_ringbuffer *ring,
@@ -162,7 +162,7 @@ index 61dae7a..5b41449 100644
 +   fd_screen_unlock(ctx->screen);
  }
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_texture.c b/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
-index 15bea43..8e91828 100644
+index 15bea431c1345531542d96cfc3bad6fc48d0cf88..8e918285fea24f938e532bf01825f6419de4b722 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
 @@ -131,28 +131,26 @@ fd5_sampler_view_create(struct pipe_context *pctx, struct pipe_resource *prsc,
@@ -267,7 +267,7 @@ index 15bea43..8e91828 100644
     pctx->set_sampler_views = fd_set_sampler_views;
  }
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_texture.h b/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
-index 42f00d1..3643fbc 100644
+index 42f00d10e928aa4288b8cf6bd1af35ba5014abd7..3643fbc12e283ee52d8eb1ee5ab95d874324c50e 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
 @@ -42,6 +42,14 @@ struct fd5_pipe_sampler_view {
@@ -286,7 +286,7 @@ index 42f00d1..3643fbc 100644
  
  static inline struct fd5_pipe_sampler_view *
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.c b/src/gallium/drivers/freedreno/freedreno_batch.c
-index 46b2053..840fac8 100644
+index 3c8538e212345d95778a23322b4708e8dfc46735..a44ce5873fa09d960b76e4c9d433f692e7f07265 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.c
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.c
 @@ -209,8 +209,8 @@ cleanup_submit(struct fd_batch *batch)
@@ -455,10 +455,10 @@ index 46b2053..840fac8 100644
  
     cleanup_submit(batch);
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.h b/src/gallium/drivers/freedreno/freedreno_batch.h
-index a5b0e15..b91de93 100644
+index d2caec52682dcca88ba9a727fdff185c1f89c57d..5269f6860a0c523291bee1668e4b75d67a95dc2d 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.h
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.h
-@@ -313,6 +313,7 @@ struct fd_batch_subpass *fd_batch_create_subpass(struct fd_batch *batch) assert_
+@@ -312,6 +312,7 @@ struct fd_batch_subpass *fd_batch_create_subpass(struct fd_batch *batch) assert_
  void fd_batch_set_fb(struct fd_batch *batch, const struct pipe_framebuffer_state *pfb) assert_dt;
  
  void fd_batch_flush(struct fd_batch *batch) assert_dt;
@@ -467,7 +467,7 @@ index a5b0e15..b91de93 100644
  void fd_batch_add_dep(struct fd_batch *batch, struct fd_batch *dep) assert_dt;
  void fd_batch_resource_write(struct fd_batch *batch,
 diff --git a/src/gallium/drivers/freedreno/freedreno_context.h b/src/gallium/drivers/freedreno/freedreno_context.h
-index 79529aa..ff038dc 100644
+index 79529aac2e723e76413d611f04de0bbe69cdfe45..ff038dcc03399008971c10587a52f8e24c57620e 100644
 --- a/src/gallium/drivers/freedreno/freedreno_context.h
 +++ b/src/gallium/drivers/freedreno/freedreno_context.h
 @@ -388,6 +388,11 @@ struct fd_context {
@@ -518,10 +518,10 @@ index 79529aa..ff038dc 100644
  fd_context_all_clean(struct fd_context *ctx) assert_dt
  {
 diff --git a/src/gallium/drivers/freedreno/freedreno_draw.c b/src/gallium/drivers/freedreno/freedreno_draw.c
-index 837f03d..368c611 100644
+index f58b8720352598b85763004b51b520b9ea17d37c..d1d58576651230f43c13660493bee62eb6c05410 100644
 --- a/src/gallium/drivers/freedreno/freedreno_draw.c
 +++ b/src/gallium/drivers/freedreno/freedreno_draw.c
-@@ -315,6 +315,8 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+@@ -340,6 +340,8 @@ fd_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
     if (!fd_render_condition_check(pctx))
        return;
  
@@ -530,7 +530,7 @@ index 837f03d..368c611 100644
     /* Upload a user index buffer. */
     struct pipe_resource *indexbuf = NULL;
     unsigned index_offset = 0;
-@@ -565,6 +567,8 @@ fd_launch_grid(struct pipe_context *pctx,
+@@ -606,6 +608,8 @@ fd_launch_grid(struct pipe_context *pctx,
     if (!fd_render_condition_check(pctx))
        return;
  
@@ -540,10 +540,10 @@ index 837f03d..368c611 100644
     fd_batch_reference(&save_batch, ctx->batch);
     fd_batch_reference(&ctx->batch, batch);
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
-index d5508e8..f8066c0 100644
+index f8e4060caf9a91f9469941d54bf909626c3a7d49..eeec51d6dd7066507b46fb9837f9f15f1b407cc7 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.c
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.c
-@@ -171,16 +171,31 @@ int
+@@ -172,16 +172,31 @@ int
  __fd_resource_wait(struct fd_context *ctx, struct fd_resource *rsc, unsigned op,
                     const char *func)
  {
@@ -581,7 +581,7 @@ index d5508e8..f8066c0 100644
     return ret;
  }
  
-@@ -220,6 +235,7 @@ realloc_bo(struct fd_resource *rsc, uint32_t size)
+@@ -221,6 +236,7 @@ realloc_bo(struct fd_resource *rsc, uint32_t size)
      * around the issue, but any memset value seems to.
      */
     if (rsc->layout.ubwc && screen->gen == 5) {
@@ -589,7 +589,7 @@ index d5508e8..f8066c0 100644
        /* a5xx has no clear_ubwc: zero the flags of the internal allocation on
         * the CPU (the flags plane is about 1/256 of the image). If the BO
         * can't be mapped, lay the resource out linear and allocate again.
-@@ -579,6 +595,213 @@ fd_resource_uncompress(struct fd_context *ctx, struct fd_resource *rsc, bool lin
+@@ -580,6 +596,213 @@ fd_resource_uncompress(struct fd_context *ctx, struct fd_resource *rsc, bool lin
     return fd_try_shadow_resource(ctx, rsc, 0, NULL, modifier);
  }
  
@@ -803,7 +803,7 @@ index d5508e8..f8066c0 100644
  /**
   * Debug helper to hexdump a resource.
   */
-@@ -883,7 +1106,22 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
+@@ -884,7 +1107,22 @@ resource_transfer_map(struct pipe_context *pctx, struct pipe_resource *prsc,
      * splitting a batch.. for ex, mid-frame texture uploads to a tiled
      * texture.
      */
@@ -827,7 +827,7 @@ index d5508e8..f8066c0 100644
        return resource_transfer_map_staging(pctx, prsc, level, usage, box, trans);
     } else if ((usage & PIPE_MAP_READ) && !fd_bo_is_cached(rsc->bo)) {
        perf_debug_ctx(ctx, "wc readback: prsc=%p, level=%u, usage=%x, box=%dx%d+%d,%d",
-@@ -1323,6 +1561,8 @@ alloc_resource_struct(struct pipe_screen *pscreen,
+@@ -1325,6 +1563,8 @@ alloc_resource_struct(struct pipe_screen *pscreen,
        free(rsc);
        return NULL;
     }
@@ -837,13 +837,13 @@ index d5508e8..f8066c0 100644
     pipe_reference_init(&rsc->track->reference, 1);
  
 diff --git a/src/gallium/drivers/freedreno/freedreno_resource.h b/src/gallium/drivers/freedreno/freedreno_resource.h
-index 8e99427..5c69820 100644
+index 626258e53cb054a0c62daf106583a63091558b5c..0d5522fbce79dd000435a7decacdb8af811e9698 100644
 --- a/src/gallium/drivers/freedreno/freedreno_resource.h
 +++ b/src/gallium/drivers/freedreno/freedreno_resource.h
 @@ -78,6 +78,21 @@ struct fd_resource_tracking {
+     * invalidate if, for example, the resource is invalidated or
      * shadowed.
      */
-    uint32_t bc_batch_mask;
 +
 +   /* a5xx, UBWC resources only, protected by the screen lock.
 +    *
@@ -859,10 +859,10 @@ index 8e99427..5c69820 100644
 +   bool linearizing;
 +   struct util_queue_fence flush_fence;
 +   struct util_queue_fence linearize_fence;
- };
+    uint32_t bc_batch_mask;
  
- void __fd_resource_tracking_destroy(struct fd_resource_tracking *track);
-@@ -90,6 +105,10 @@ fd_resource_tracking_reference(struct fd_resource_tracking **ptr,
+    /* Bitmask of PIPE_BARRIER_x emit since last write: */
+@@ -94,6 +109,10 @@ fd_resource_tracking_reference(struct fd_resource_tracking **ptr,
  
     if (pipe_reference(&(*ptr)->reference, &track->reference)) {
        assert(!old_track->write_batch);
@@ -873,7 +873,7 @@ index 8e99427..5c69820 100644
        free(old_track);
     }
  
-@@ -109,6 +128,13 @@ struct fd_resource {
+@@ -113,6 +132,13 @@ struct fd_resource {
     /* buffer range that has been initialized */
     struct util_range valid_buffer_range;
     bool valid;
@@ -887,7 +887,7 @@ index 8e99427..5c69820 100644
     struct renderonly_scanout *scanout;
  
     /* reference to the resource holding stencil data for a z32_s8 texture */
-@@ -356,6 +382,18 @@ void fd_replace_buffer_storage(struct pipe_context *ctx,
+@@ -394,6 +420,18 @@ void fd_replace_buffer_storage(struct pipe_context *ctx,
  bool fd_resource_busy(struct pipe_screen *pscreen, struct pipe_resource *prsc,
                        unsigned usage);
  
@@ -907,7 +907,7 @@ index 8e99427..5c69820 100644
                              struct fd_resource *rsc,
                              bool linear) assert_dt;
 diff --git a/src/gallium/drivers/freedreno/freedreno_screen.h b/src/gallium/drivers/freedreno/freedreno_screen.h
-index 46b7041..c9f0fac 100644
+index e2dd550631bc7efa3ea884b01f9f5d74d902cef2..38d67241e32d84a73dc9aa64c7872705beee17fe 100644
 --- a/src/gallium/drivers/freedreno/freedreno_screen.h
 +++ b/src/gallium/drivers/freedreno/freedreno_screen.h
 @@ -66,6 +66,12 @@ struct fd_screen {
@@ -924,7 +924,7 @@ index 46b7041..c9f0fac 100644
     uint8_t gen;      /* GPU (major) generation */
     uint32_t gpu_id;  /* 220, 305, etc */
 diff --git a/src/gallium/drivers/freedreno/freedreno_state.c b/src/gallium/drivers/freedreno/freedreno_state.c
-index 61a0e74..8e8c61b 100644
+index 61a0e74c661f0809f4be3e6e874bb4bce53a3709..8e8c61b5159eb59758312b395d5e95f24862991f 100644
 --- a/src/gallium/drivers/freedreno/freedreno_state.c
 +++ b/src/gallium/drivers/freedreno/freedreno_state.c
 @@ -230,7 +230,8 @@ fd_set_shader_images(struct pipe_context *pctx, mesa_shader_stage shader,

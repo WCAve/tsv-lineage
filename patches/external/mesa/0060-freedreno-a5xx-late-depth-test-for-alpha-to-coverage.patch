@@ -18,10 +18,10 @@ is off by default on a5xx.]
 Assisted-by: LLM
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 73b4cbf..d911566 100644
+index 83d996eb0efec820da25d7f51a017180b2a5e911..e990cef5d4fe51f40fd950028b374eaada4482ab 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -563,10 +563,13 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -577,10 +577,13 @@ fd5_emit_state(struct fd_context *ctx, struct fd_ringbuffer *ring,
                          A5XX_RB_STENCILREFMASK_BF_STENCILREF(sr->ref_value[1]));
     }
  
@@ -36,7 +36,7 @@ index 73b4cbf..d911566 100644
 +                    !fp->fs.early_fragment_tests);
  
        OUT_PKT4(ring, REG_A5XX_RB_DEPTH_CNTL, 1);
-       OUT_RING(ring, zsa->rb_depth_cntl);
+       OUT_RING(ring, zsa->rb_depth_cntl |
 -- 
 2.56.1
 

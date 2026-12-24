@@ -19,7 +19,7 @@ Clear each bit before its reference is dropped.
 Assisted-by: LLM
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_batch.c b/src/gallium/drivers/freedreno/freedreno_batch.c
-index 067f057..46b2053 100644
+index 6db60f96bc13bd40ddba272f63eb41a8cb9275b0..3c8538e212345d95778a23322b4708e8dfc46735 100644
 --- a/src/gallium/drivers/freedreno/freedreno_batch.c
 +++ b/src/gallium/drivers/freedreno/freedreno_batch.c
 @@ -218,6 +218,10 @@ batch_flush_dependencies(struct fd_batch *batch) assert_dt
