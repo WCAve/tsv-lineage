@@ -7,7 +7,6 @@ genfscon sysfs /devices/platform/soc@0/200f000.spmi/spmi-0/0-03/200f000.spmi:pmi
 genfscon sysfs /devices/platform/soc@0/200f000.spmi/spmi-0/0-03/200f000.spmi:pmic@3:leds@d800/backlight/backlight/brightness u:object_r:vendor_thinksmart_sysfs_backlight_control:s0
 genfscon sysfs /devices/platform/soc@0/200f000.spmi/spmi-0/0-00/200f000.spmi:pmic@0:rtc@6000/rtc/rtc0 u:object_r:sysfs_rtc:s0
 genfscon sysfs /devices/platform/soc@0/7000000.usb/udc u:object_r:sysfs_usb:s0
-genfscon sysfs /devices/platform/soc@0/7000000.usb/usb_role/7000000.usb-role-switch/role u:object_r:vendor_thinksmart_sysfs_usb_role:s0
 genfscon sysfs /devices/platform/soc@0/7000000.usb/wakeup u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/gpio-keys/wakeup u:object_r:sysfs_wakeup:s0
 genfscon sysfs /devices/platform/soc@0/4a9000.thermal-sensor/wakeup u:object_r:sysfs_wakeup:s0
