@@ -63,6 +63,9 @@ PRODUCT_PACKAGES += android.hardware.power.stats-service.example
 # scanning.
 PRODUCT_PACKAGES += android.hardware.bluetooth_le.prebuilt.xml
 
+# Firmware patches for Realtek USB Ethernet adapters (USB host mode)
+PRODUCT_PACKAGES += linux_firmware_r8152
+
 # The common libcamera recipe also declares unqualified FULL and RAW features.
 PRODUCT_PACKAGES += \
     com.android.hardware.camera.libcamera \
