@@ -38,10 +38,10 @@ index ecb84aa57f81228e64e8bfc35eff403c792e0003..4f96c150e9098807aa1c6cc48318e650
  
  /**
 diff --git a/src/freedreno/drm/msm/msm_pipe.c b/src/freedreno/drm/msm/msm_pipe.c
-index c80f1b30f692083344143ade690a8d9b6f8c4f67..d81944ee00778aa25ab71ca58c94ac08913cdf8f 100644
+index 4c66283f544db1c1df82689a4ef339c214ab78ce..9515b31e8ad8b8738edb23ed447d044b1381711f 100644
 --- a/src/freedreno/drm/msm/msm_pipe.c
 +++ b/src/freedreno/drm/msm/msm_pipe.c
-@@ -86,6 +86,8 @@ msm_pipe_get_param(struct fd_pipe *pipe, enum fd_param_id param,
+@@ -73,6 +73,8 @@ msm_pipe_get_param(struct fd_pipe *pipe, enum fd_param_id param,
        return query_param(pipe, MSM_PARAM_VA_SIZE, value);
     case FD_UCHE_TRAP_BASE:
        return query_param(pipe, MSM_PARAM_UCHE_TRAP_BASE, value);
@@ -65,10 +65,10 @@ index d76b1adabb5a8908d37a95d45aeca513b50f4e2b..2f50cb15788679a814d6f02af01d3109
        ERROR_MSG("invalid param id: %d", param);
        return -1;
 diff --git a/src/gallium/drivers/freedreno/freedreno_screen.c b/src/gallium/drivers/freedreno/freedreno_screen.c
-index e33674e662c3d4e907a255c8fef47cea346dfd84..d1820813a1196d7e4ae066a56ded9ebe4dc42f1d 100644
+index f204ee0aa066894fa9118d63bb8ce671cb83e8ae..3d9fab881d60dbf063c3148d228d79708fa0c521 100644
 --- a/src/gallium/drivers/freedreno/freedreno_screen.c
 +++ b/src/gallium/drivers/freedreno/freedreno_screen.c
-@@ -1062,6 +1062,10 @@ fd_screen_create(int fd,
+@@ -1094,6 +1094,10 @@ fd_screen_create(int fd,
     screen->dev_info = info;
     screen->info = &screen->dev_info;
  
@@ -80,7 +80,7 @@ index e33674e662c3d4e907a255c8fef47cea346dfd84..d1820813a1196d7e4ae066a56ded9ebe
     case 2:
        fd2_screen_init(pscreen);
 diff --git a/src/gallium/drivers/freedreno/freedreno_screen.h b/src/gallium/drivers/freedreno/freedreno_screen.h
-index f9e239ab1296419186a145969182df1eade410ca..e477019937e6f9531ba6a12126f5022f9bdd37a6 100644
+index 4a9e72447c0acb4d6177873278038d57a79c4cb5..ff08cd6d3ac89cb746a88f3e0b435c1b43a71de2 100644
 --- a/src/gallium/drivers/freedreno/freedreno_screen.h
 +++ b/src/gallium/drivers/freedreno/freedreno_screen.h
 @@ -63,6 +63,7 @@ struct fd_screen {
@@ -92,4 +92,5 @@ index f9e239ab1296419186a145969182df1eade410ca..e477019937e6f9531ba6a12126f5022f
     const struct fd_dev_id *dev_id;
     uint8_t gen;      /* GPU (major) generation */
 -- 
-2.43.0
+2.56.1
+

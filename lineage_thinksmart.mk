@@ -1,3 +1,6 @@
+# Pay TV only, and its old HIDL interface fails the VINTF check of otapackage. Must be set before base_vendor.mk is read.
+TARGET_REQUIRES_HIDL_CAS_HAL := false
+
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
 $(call inherit-product, vendor/lineage/config/common_mini_tablet_wifionly.mk)

@@ -27,10 +27,10 @@ Backport: refresh the existing device fix onto Mesa 26.2.7.
  2 files changed, 23 insertions(+), 1 deletion(-)
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_gmem.c b/src/gallium/drivers/freedreno/freedreno_gmem.c
-index a4075df8d178e66b3a32690eb1ba42548a750e10..cb547236ae6e45b328695ce2717434ecf5f44fc9 100644
+index 1d737c3970b3f61f728a4905c2d08eb46fb852e6..77e67bd184ed16360bf478605ff75fb15912655d 100644
 --- a/src/gallium/drivers/freedreno/freedreno_gmem.c
 +++ b/src/gallium/drivers/freedreno/freedreno_gmem.c
-@@ -233,6 +233,15 @@ calc_nbins(struct gmem_key *key, struct fd_gmem_stateobj *gmem)
+@@ -244,6 +244,15 @@ calc_nbins(struct gmem_key *key, struct fd_gmem_stateobj *gmem)
      * constraints:
      */
     while (!layout_gmem(key, nbins_x, nbins_y, gmem)) {
@@ -46,7 +46,7 @@ index a4075df8d178e66b3a32690eb1ba42548a750e10..cb547236ae6e45b328695ce2717434ec
        if (nbins_y > nbins_x) {
           nbins_x++;
        } else {
-@@ -758,6 +767,19 @@ fd_gmem_render_tiles(struct fd_batch *batch)
+@@ -807,6 +816,19 @@ fd_gmem_render_tiles(struct fd_batch *batch)
        sysmem = true;
     }
  
@@ -66,7 +66,7 @@ index a4075df8d178e66b3a32690eb1ba42548a750e10..cb547236ae6e45b328695ce2717434ec
     fd_reset_wfi(batch);
  
     ctx->stats.batch_total++;
-@@ -782,7 +804,6 @@ fd_gmem_render_tiles(struct fd_batch *batch)
+@@ -831,7 +853,6 @@ fd_gmem_render_tiles(struct fd_batch *batch)
        trace_end_render_pass(&batch->trace, batch->gmem);
        ctx->stats.batch_sysmem++;
     } else {
@@ -87,4 +87,5 @@ index 5208675fc58588cf07afc2d422a00dd598cfe843..6e7b9183a3180ef3b6be6da0d78ee185
     struct fd_vsc_pipe vsc_pipe[32];
     struct fd_tile *tile;
 -- 
-2.43.0
+2.56.1
+

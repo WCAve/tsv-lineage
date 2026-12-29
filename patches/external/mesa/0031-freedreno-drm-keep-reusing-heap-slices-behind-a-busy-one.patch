@@ -22,9 +22,11 @@ renders the same pixels.
 
 Assisted-by: LLM
 ---
+diff --git a/src/freedreno/drm/freedreno_bo_heap.c b/src/freedreno/drm/freedreno_bo_heap.c
+index 7439e49ea4cd8c36fa7819ee69dd4869de377d86..45f6df574689e212b9b6fbcd8cae45248a47c667 100644
 --- a/src/freedreno/drm/freedreno_bo_heap.c
 +++ b/src/freedreno/drm/freedreno_bo_heap.c
-@@ -187,9 +187,12 @@
+@@ -187,9 +187,12 @@ heap_clean(struct fd_bo_heap *heap, bool idle)
  {
     simple_mtx_lock(&heap->lock);
     foreach_bo_safe (bo, &heap->freelist) {
@@ -40,4 +42,5 @@ Assisted-by: LLM
     }
     simple_mtx_unlock(&heap->lock);
 -- 
-2.47.0
+2.56.1
+

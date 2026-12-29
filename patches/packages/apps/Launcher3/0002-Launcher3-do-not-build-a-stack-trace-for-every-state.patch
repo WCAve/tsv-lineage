@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: druby-luke <11366524+druby-luke@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 18:02:45 +0100
+Subject: [PATCH] Launcher3: do not build a stack trace for every state change
+
+getTrimmedStackTrace() formats a complete stack trace, splits it with a
+regular expression and keeps three lines, for a debug log message. The
+state manager does that on the main thread in goToState() and
+cancelAnimation(), right before an animation starts. In a profile of the
+app drawer on a ThinkSmart View it is about 2 % of the main thread's CPU
+time.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/src/com/android/launcher3/Utilities.java b/src/com/android/launcher3/Utilities.java
+index 1242cd8..e17c682 100644
+--- a/src/com/android/launcher3/Utilities.java
++++ b/src/com/android/launcher3/Utilities.java
+@@ -903,12 +903,9 @@ public final class Utilities {
+      * Returns a partial, loggable stack trace.
+      */
+     public static String getTrimmedStackTrace(String callingMethodName) {
+-        String stackTrace = Log.getStackTraceString(new Exception());
+-        return Arrays.stream(stackTrace.split("\\n"))
+-                .skip(2) // Removes the line "java.lang.Exception" and "getTrimmedStackTrace".
+-                .filter(traceLine -> !traceLine.contains(callingMethodName))
+-                .limit(3)
+-                .collect(Collectors.joining("\n"));
++        // Only used for debug logging, but on the main thread at every state change: formatting and
++        // splitting the full trace delays the first frame of the animation.
++        return "(not recorded)";
+     }
+ 
+     /**
+-- 
+2.56.1
+

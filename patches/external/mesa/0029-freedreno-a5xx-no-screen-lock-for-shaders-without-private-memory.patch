@@ -21,9 +21,11 @@ CPU time per frame -2.4 %.
 
 Assisted-by: LLM
 ---
+diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_program.c b/src/gallium/drivers/freedreno/a5xx/fd5_program.c
+index 09125386b72b0007a1bd28109a3ce65f00141317..6fdf2322fb56a50307e13013627cee92cfe58ee3 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_program.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_program.c
-@@ -70,6 +70,23 @@
+@@ -70,6 +70,23 @@ fd5_emit_shader_obj(struct fd_context *ctx, struct fd_ringbuffer *ring,
  {
     struct fd_screen *screen = ctx->screen;
  
@@ -47,6 +49,6 @@ Assisted-by: LLM
     fd_screen_lock(screen);
     ir3_get_private_mem(screen, so);
  
-
 -- 
-2.47.0
+2.56.1
+

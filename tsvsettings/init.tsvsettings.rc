@@ -26,3 +26,4 @@ on property:persist.sys.tsv.webview_swraster=1
 
 on property:persist.sys.tsv.webview_swraster=0
     start tsv_wvflag_off
+

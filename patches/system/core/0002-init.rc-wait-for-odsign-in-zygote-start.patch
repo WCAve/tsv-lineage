@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: druby-luke <11366524+druby-luke@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 06:00:00 +0100
+Subject: [PATCH] init.rc: wait for odsign in zygote-start
+
+post-fs-data waits for odsign and loads the bpf programs after that.
+The two do not need each other. Move the wait for odsign.key.done and
+the keystore boot level to the top of zygote-start, which already waits
+for odsign.verification.done, so that both run side by side.
+
+Assisted-by: LLM
+---
+diff --git a/rootdir/init.rc b/rootdir/init.rc
+--- a/rootdir/init.rc
++++ b/rootdir/init.rc
+@@ -1103,13 +1103,7 @@
+     # Must start after 'derive_classpath' to have *CLASSPATH variables set.
+     start odsign
+ 
+-    # Wait for odsign to be done with the key.
+-    wait_for_prop odsign.key.done 1
+-
+-    # Bump the boot level to 1000000000; this prevents further on-device signing.
+-    # This is a special value that shuts down the thread which listens for
+-    # further updates.
+-    setprop keystore.boot_level 1000000000
++    # The wait for odsign is in zygote-start, so that the bpf programs load meanwhile.
+ 
+     # Allow apexd to snapshot and restore device encrypted apex data in the case
+     # of a rollback. This should be done immediately after DE_user data keys
+@@ -1133,6 +1127,14 @@
+ # It is recommended to put unnecessary data/ initialization from post-fs-data
+ # to start-zygote in device's init.rc to unblock zygote start.
+ on zygote-start
++    # Wait for odsign to be done with the key.
++    wait_for_prop odsign.key.done 1
++
++    # Bump the boot level to 1000000000; this prevents further on-device signing.
++    # This is a special value that shuts down the thread which listens for
++    # further updates.
++    setprop keystore.boot_level 1000000000
++
+     wait_for_prop odsign.verification.done 1
+     start statsd
+     start zygote

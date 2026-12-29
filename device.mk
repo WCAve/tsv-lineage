@@ -44,6 +44,7 @@ PRODUCT_PACKAGES += \
     android.hardware.health-service.thinksmart \
     android.hardware.health-service.thinksmart_recovery \
     e2fsck_ramdisk \
+    emmc_wp_guard \
     fstab.thinksmart \
     fstab.thinksmart.ramdisk \
     init.thinksmart.rc \
@@ -102,14 +103,9 @@ PRODUCT_SOONG_NAMESPACES += \
 
 # USAP pool: zygote pre-forks app processes, so the ~20 ms zygote64 fork leaves the app start path
 # (empty-activity cold start -18 ms, ABBA); 3 waiting processes, ~8 MB PSS in total.
-# SurfaceFlinger work durations instead of offsets: app 21 ms / SF 11 ms (default 16.7 / 15.7): the
-# entry frames of the first fling after a cold start miss the app budget less often
-# (dropped vsyncs per first fling 2.0 -> 1.25, scroll-start latency 66 -> 61 ms, ABBA).
 PRODUCT_SYSTEM_PROPERTIES += \
     dalvik.vm.usap_pool_enabled=true \
-    debug.sf.use_phase_offsets_as_durations=1 \
-    debug.sf.late.app.duration=21000000 \
-    debug.sf.late.sf.duration=11000000
+    ro.input.resampling=0
 
 # Gralloc5 mapper preloaded in zygote (frameworks/native patch 0001): saves ~9 ms of library
 # loading per app start (EGL preload on RenderThread). Must match the allocator's mapper suffix.
@@ -194,11 +190,15 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 include $(DEVICE_PATH)/config/firmware-files.mk
 
-# Faster app starts on the Cortex-A53 cores: compile system_server fully at build time, and fully compile
-# apps that are installed later (e.g. Home Assistant, Kiosk Satellite). Settings is preopted speed-profile
-# from its startup profile (packages/apps/Settings patch), which gives it an app image.
+# Faster app starts on the Cortex-A53 cores: compile system_server fully at build time. Settings is preopted
+# speed-profile from its startup profile (packages/apps/Settings patch), which gives it an app image. Installed apps
+# keep the default speed-profile: with "speed" they install 5 to 6 times slower and start slower for good, because
+# ART never goes back from speed to speed-profile.
 PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
-PRODUCT_SYSTEM_PROPERTIES += pm.dexopt.install=speed
+# The app compile job (tsvsettings/init.tsvsettings.rc) on two cores: with all cores 12 % of the frames are late while it runs.
+PRODUCT_SYSTEM_PROPERTIES += \
+    dalvik.vm.background-dex2oat-threads=2 \
+    dalvik.vm.background-dex2oat-cpu-set=0,1
 
 # Camera app (the mini tablet config leaves it out); camera works through libcamera.
 PRODUCT_PACKAGES += Aperture

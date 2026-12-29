@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: druby-luke <11366524+druby-luke@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 12:36:24 +0100
+Subject: [PATCH] freedreno/a5xx: a failed export must not replace the storage
+
+When a BO cannot be exported, fd_resource_get_handle() gives the resource
+new storage and tries again. On a5xx every BO can be exported, so that
+does not help: an export only fails there for another reason, for
+instance when the process has no free file descriptor. If the texture was
+exported before, the first importer then keeps the old storage and no
+longer sees what is drawn. Return the error instead.
+
+Assisted-by: LLM
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/src/gallium/drivers/freedreno/freedreno_resource.c b/src/gallium/drivers/freedreno/freedreno_resource.c
+index 81a5a7ab4a91b113982bc8e6abee4d0dfcd4ae3a..c6604d44238172aaaec2187275b86c307ed74ba1 100644
+--- a/src/gallium/drivers/freedreno/freedreno_resource.c
++++ b/src/gallium/drivers/freedreno/freedreno_resource.c
+@@ -1439,7 +1439,12 @@ fd_resource_get_handle(struct pipe_screen *pscreen, struct pipe_context *pctx,
+ 
+    fd_bo_del(bo);
+ 
+-   if (!ret && !(prsc->bind & PIPE_BIND_SHARED)) {
++   /* Not on a5xx: every BO there can be exported, so new storage does not help
++    * a failed export.  It would flush the batches of other contexts from this
++    * thread, and leave an earlier importer with the old BO.
++    */
++   if (!ret && !(prsc->bind & PIPE_BIND_SHARED) &&
++       !is_a5xx(fd_screen(pscreen))) {
+ 
+       pctx = threaded_context_unwrap_sync(pctx);
+ 
+-- 
+2.56.1
+
