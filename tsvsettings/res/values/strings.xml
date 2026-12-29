@@ -29,4 +29,13 @@
     </string-array>
     <string name="swraster_title">Draw web pages on the CPU (not recommended)</string>
     <string name="swraster_summary" formatted="false">Lets WebView draw pages with several CPU cores instead of the GPU. With the current GPU driver this is slower: about 5 % fewer frames on a heavy dashboard and 2 % on simple pages. Only for comparison; applies to all web views, restart the dashboard app after changing it.</string>
+    <string name="usb_title">USB host mode</string>
+    <string name="usb_summary">Use a keyboard, USB stick or Ethernet adapter on the USB port</string>
+    <string name="usb_switch_title">USB host mode</string>
+    <string name="usb_power_title">Powered hub needed</string>
+    <string name="usb_power_summary">The USB port cannot power anything itself. Connect devices through a USB hub with its own power supply that also feeds 5 V back to this port.</string>
+    <string name="usb_warning_title">Choose the hub and cable with care</string>
+    <string name="usb_warning_summary">The CC and SBU pins of this port go straight to the processor. A USB-C hub or cable that puts voltage on them (VCONN) may damage the device. A USB-A hub or an adapter without USB-C power negotiation is the safer choice.</string>
+    <string name="usb_adb_title">No USB debugging meanwhile</string>
+    <string name="usb_adb_summary">While host mode is on, this device cannot be reached from a computer over USB. Use wireless debugging, or turn host mode off again. The setting is kept after a restart.</string>
 </resources>
