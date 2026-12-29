@@ -32,6 +32,7 @@ Boots to the Android UI with root ADB.
 | Audio streaming and microphone capture | Working |
 | Ambient-light and proximity sensor readings | Working |
 | Accelerometer | Working |
+| USB host mode | Untested on this build; manual switch, powered hub required (see below) |
 | Thermal sensors | Working |
 | RTC | Working |
 | Internal storage | Working |
@@ -53,6 +54,25 @@ later bulletin before LineageOS updates that string.
 Known issue: on the first boot after a clean install, Wi-Fi can fail to come up
 (no `wlan0`, the Wi-Fi switch cannot be turned on). Reboot once; it does not
 recur on later boots. See [FLASHING.md](FLASHING.md#first-boot).
+
+## USB host mode
+
+Settings > System > USB host mode switches the USB-C port under the rubber foot from device
+to host, for keyboards and mice, USB storage and common Ethernet adapters. It is off by default,
+survives a restart and is applied once Android has booted. From a shell:
+
+```sh
+adb shell setprop persist.sys.tsv.usb_host 1   # 0 returns to device mode
+```
+
+- The board has no ID or CC detection, so the port cannot switch by itself.
+- The port **cannot supply power**. Use a powered hub, or an OTG adapter with a power input,
+  that puts 5 V on the port's VBUS.
+- **Risk of damage:** CC (A5/B5) and SBU (A8/B8) are wired to the SoC's UART. Hubs or cables that
+  put voltage on them (VCONN) may damage it; see the
+  [postmarketOS wiki](https://wiki.postmarketos.org/wiki/Lenovo_ThinkSmart_View_(lenovo-cd-18781y)#USB_OTG).
+- USB adb is unavailable in host mode; use wireless debugging. Recovery always uses device mode.
+- USB audio and USB cameras are not set up.
 
 ## Contents and requirements
 
