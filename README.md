@@ -58,7 +58,7 @@ recur on later boots. See [FLASHING.md](FLASHING.md#first-boot).
 ## USB host mode
 
 Settings > System > USB host mode switches the USB-C port under the rubber foot from device
-to host, for keyboards and mice, USB storage and common Ethernet adapters. It is off by default,
+to host, for keyboards, mice and game controllers, USB storage, Ethernet and USB serial adapters. It is off by default,
 survives a restart and is applied once Android has booted. From a shell:
 
 ```sh
@@ -78,7 +78,10 @@ adb shell setprop persist.sys.tsv.usb_host 1   # 0 returns to device mode
 - Tested: a low-speed keyboard, a full-speed mouse, an RTL8153 gigabit adapter with a built-in hub
   (DHCP and ping, throughput not measured) and a TP-Link 7-port hub. A mouse behind the TP-Link hub
   failed to enumerate (errors -32 and -71); the cause is unknown.
-- USB audio and USB cameras are not set up.
+- Ethernet drivers: Realtek RTL815x, ASIX AX88xxx and AQC111 (5 GbE), Microchip LAN78xx/LAN75xx/LAN95xx,
+  CDC ECM/NCM/EEM, Android phone tethering (RNDIS) and several older chips. Serial: CH341, CP210x,
+  FTDI, PL2303, Exar and CDC ACM. The port is USB 2.0, so adapters stay well below their rated speed.
+- USB audio, cameras, Wi-Fi, Bluetooth and mobile data adapters are not set up.
 
 ## Contents and requirements
 
