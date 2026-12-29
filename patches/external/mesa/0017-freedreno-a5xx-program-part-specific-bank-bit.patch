@@ -35,7 +35,7 @@ Backport: refresh the existing compute-a540 decoder fixture contexts; preserve t
  4 files changed, 19 insertions(+), 12 deletions(-)
 
 diff --git a/src/freedreno/registers/adreno/a5xx.xml b/src/freedreno/registers/adreno/a5xx.xml
-index a275460fab7ac11a47c7161cadc34ecd299b1711..f78363643f365e538d9539ab89de16795ac73ff9 100644
+index b206675ea11fae472db7e5c444b9b47626185983..8cdee33f1252d4594e87c9484d439c5ffd3536c0 100644
 --- a/src/freedreno/registers/adreno/a5xx.xml
 +++ b/src/freedreno/registers/adreno/a5xx.xml
 @@ -1467,7 +1467,9 @@ xsi:schemaLocation="https://gitlab.freedesktop.org/freedreno/ rules-fd.xsd">
@@ -61,7 +61,7 @@ index a275460fab7ac11a47c7161cadc34ecd299b1711..f78363643f365e538d9539ab89de1679
  	<reg32 offset="0x0f11" name="TPL1_PERFCTR_TP_SEL_1" type="a5xx_tp_perfcounter_select"/>
  	<reg32 offset="0x0f12" name="TPL1_PERFCTR_TP_SEL_2" type="a5xx_tp_perfcounter_select"/>
 diff --git a/src/freedreno/tests/reference/compute-a540.log b/src/freedreno/tests/reference/compute-a540.log
-index 8032e0057b4ef21fd3e7c982f4eef2c799f027c3..0e6d1f07db54c159e72186d87d881c86d09a7c67 100644
+index fd24202cee6692c1424fadaeb919bed10fdad776..0cae9c2568479856ffec6624989160d3269d7351 100644
 --- a/src/freedreno/tests/reference/compute-a540.log
 +++ b/src/freedreno/tests/reference/compute-a540.log
 @@ -221,7 +221,7 @@ cmdstream[0]: 207 dwords
@@ -82,16 +82,16 @@ index 8032e0057b4ef21fd3e7c982f4eef2c799f027c3..0e6d1f07db54c159e72186d87d881c86
  00000005001900ec:		0000: 400f0201 00000544
  		write HLSQ_TIMEOUT_THRESHOLD_0 (0e00)
  			HLSQ_TIMEOUT_THRESHOLD_0: 0x80
-@@ -709,7 +709,7 @@ cmdstream[0]: 207 dwords
- 			draw[0] register values
- !+	00000001			CP_SCRATCH[0].REG: 1
+@@ -726,7 +726,7 @@ cmdstream[0]: 207 dwords
+  +	00000000			0xc1f: 00000000
+  +	00000000			0xc20: 00000000
  !+	00100000			RB_DBG_ECO_CNTL: 0x100000
 -!+	00000044			RB_MODE_CNTL: 0x44
 +!+	00000044			RB_MODE_CNTL: { HIGHESTBANKBIT = 2 | 0x40 }
  !+	10000000			RB_CCU_CNTL: 0x10000000
  !+	0000001f			PC_MODE_CNTL: 0x1f
   +	00000000			PC_TESSFACTOR_ADDR: 0
-@@ -724,7 +724,7 @@ cmdstream[0]: 207 dwords
+@@ -741,7 +741,7 @@ cmdstream[0]: 207 dwords
  !+	00000012			UCHE_CACHE_INVALIDATE: 0x12
  !+	00000800			SP_DBG_ECO_CNTL: 0x800
  !+	0000001e			SP_MODE_CNTL: 0x1e
@@ -146,10 +146,10 @@ index 0a8b2fc7b57634b9f624776ac6c1ce793b8d4082..e3fcfc25b874ccb68715c74888a1f14a
     if ((info->src.resource->target == PIPE_BUFFER) &&
         (info->dst.resource->target == PIPE_BUFFER)) {
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 7e569d1540ce3863288aee737785a00fc95c5da9..f3680d476488cf1ac2425048aecd02b9602b02ef 100644
+index cfb398251d3465565ef4a7c8990e711717b2f8a1..0435b40a94b183f5514fd273819e12bee007ad69 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -942,6 +942,7 @@ void
+@@ -983,6 +983,7 @@ void
  fd5_emit_restore(struct fd_batch *batch, struct fd_ringbuffer *ring)
  {
     struct fd_context *ctx = batch->ctx;
@@ -157,7 +157,7 @@ index 7e569d1540ce3863288aee737785a00fc95c5da9..f3680d476488cf1ac2425048aecd02b9
  
     fd5_set_render_mode(ctx, ring, BYPASS);
     fd5_cache_flush(batch, ring);
-@@ -987,7 +988,7 @@ fd5_emit_restore(struct fd_batch *batch, struct fd_ringbuffer *ring)
+@@ -1028,7 +1029,7 @@ fd5_emit_restore(struct fd_batch *batch, struct fd_ringbuffer *ring)
     OUT_RING(ring, 0x00000000); /* UNKNOWN_E293 */
  
     OUT_PKT4(ring, REG_A5XX_RB_MODE_CNTL, 1);
@@ -166,7 +166,7 @@ index 7e569d1540ce3863288aee737785a00fc95c5da9..f3680d476488cf1ac2425048aecd02b9
  
     OUT_PKT4(ring, REG_A5XX_RB_DBG_ECO_CNTL, 1);
     OUT_RING(ring, 0x00100000 |
-@@ -1014,7 +1015,7 @@ fd5_emit_restore(struct fd_batch *batch, struct fd_ringbuffer *ring)
+@@ -1055,7 +1056,7 @@ fd5_emit_restore(struct fd_batch *batch, struct fd_ringbuffer *ring)
     }
  
     OUT_PKT4(ring, REG_A5XX_TPL1_MODE_CNTL, 1);
@@ -176,4 +176,5 @@ index 7e569d1540ce3863288aee737785a00fc95c5da9..f3680d476488cf1ac2425048aecd02b9
     OUT_PKT4(ring, REG_A5XX_HLSQ_TIMEOUT_THRESHOLD_0, 2);
     OUT_RING(ring, 0x00000080); /* HLSQ_TIMEOUT_THRESHOLD_0 */
 -- 
-2.43.0
+2.56.1
+

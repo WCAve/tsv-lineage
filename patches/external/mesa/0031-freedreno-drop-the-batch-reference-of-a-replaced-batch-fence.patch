@@ -36,7 +36,7 @@ which is why threaded context there never hit the TC path.
 Assisted-by: LLM
 ---
 diff --git a/src/gallium/drivers/freedreno/freedreno_context.c b/src/gallium/drivers/freedreno/freedreno_context.c
-index e7513288e87..d2477d09570 100644
+index e7513288e870a9f8a1d51d491e68092f90c14e00..d2477d0957052ed238f710dc294538b3dfeeddff 100644
 --- a/src/gallium/drivers/freedreno/freedreno_context.c
 +++ b/src/gallium/drivers/freedreno/freedreno_context.c
 @@ -55,7 +55,7 @@ fd_context_flush(struct pipe_context *pctx, struct pipe_fence_handle **fencep,
@@ -49,7 +49,7 @@ index e7513288e87..d2477d09570 100644
        /* If we have nothing to flush, update the pre-created unflushed
         * fence with the current state of the last-fence:
 diff --git a/src/gallium/drivers/freedreno/freedreno_fence.c b/src/gallium/drivers/freedreno/freedreno_fence.c
-index ab98c9f4614..a1841518f92 100644
+index ab98c9f46145b309ec9086e467ccc35a4699de44..a1841518f928205ce43dc0c703947c84d14e1a36 100644
 --- a/src/gallium/drivers/freedreno/freedreno_fence.c
 +++ b/src/gallium/drivers/freedreno/freedreno_fence.c
 @@ -102,6 +102,11 @@ fd_fence_destroy(struct pipe_fence_handle *fence)
@@ -95,7 +95,7 @@ index ab98c9f4614..a1841518f92 100644
  fd_pipe_fence_set_submit_fence(struct pipe_fence_handle *fence,
                                 struct fd_fence *submit_fence)
 diff --git a/src/gallium/drivers/freedreno/freedreno_fence.h b/src/gallium/drivers/freedreno/freedreno_fence.h
-index 7d4d9a48f45..b3e74a769e9 100644
+index 7d4d9a48f45c12cadb777da3de67d42178e04cc2..b3e74a769e99a26db235253c339a42e0cf3a23e1 100644
 --- a/src/gallium/drivers/freedreno/freedreno_fence.h
 +++ b/src/gallium/drivers/freedreno/freedreno_fence.h
 @@ -87,6 +87,8 @@ bool fd_pipe_fence_is_fd(struct pipe_fence_handle *fence);
@@ -107,5 +107,6 @@ index 7d4d9a48f45..b3e74a769e9 100644
  void fd_pipe_fence_set_batch(struct pipe_fence_handle *fence,
                               struct fd_batch *batch);
  void fd_pipe_fence_set_submit_fence(struct pipe_fence_handle *fence,
---
-2.47.0
+-- 
+2.56.1
+

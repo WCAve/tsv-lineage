@@ -20,7 +20,7 @@ matched.
  1 file changed, 18 insertions(+), 2 deletions(-)
 
 diff --git a/src/util/build_id.c b/src/util/build_id.c
-index 78d6398c..c5b449bd 100644
+index 78d6398c557e38d970dba2120efdf048326a5ecb..c5b449bdccf0a2e490b5bf2ec64433b4ac6c1fe9 100644
 --- a/src/util/build_id.c
 +++ b/src/util/build_id.c
 @@ -59,6 +59,12 @@ struct callback_data {
