@@ -47,6 +47,7 @@ applied once Android has booted:
 adb shell setprop persist.sys.tsv.usb_host 1   # 0 returns to device mode
 ```
 
+- The same switch is in Settings > System > USB host mode.
 - The board has no ID or CC detection, so the port cannot switch by itself.
 - The port **cannot supply power**. Use a powered hub, or an OTG adapter with a power input,
   that puts 5 V on the port's VBUS. Many powered hubs do not feed 5 V back to the host port.
