@@ -13,7 +13,7 @@ Base-commit: b69adc2adfbfe3eb985bd66cd06c61ca719ae9ae
  1 file changed, 10 insertions(+), 8 deletions(-)
 
 diff --git a/src/egl/drivers/dri2/platform_android.c b/src/egl/drivers/dri2/platform_android.c
-index e689d45..9dc9552 100644
+index aa87dac320f956bffc0819a9dc7e1a97319cb4d9..6e1e93534266cdd09e0cb6b1b3d01c080d7b1ada 100644
 --- a/src/egl/drivers/dri2/platform_android.c
 +++ b/src/egl/drivers/dri2/platform_android.c
 @@ -94,12 +94,13 @@ droid_create_image_from_native_buffer(_EGLDisplay *disp,
@@ -32,7 +32,7 @@ index e689d45..9dc9552 100644
         */
        buf_info.modifier = DRM_FORMAT_MOD_INVALID;
        img = droid_create_image_from_buffer_info(
-@@ -728,14 +729,15 @@ dri2_create_image_android_native_buffer(_EGLDisplay *disp, _EGLContext *ctx,
+@@ -731,14 +732,15 @@ dri2_create_image_android_native_buffer(_EGLDisplay *disp, _EGLContext *ctx,
     struct dri_image *dri_image =
        droid_create_image_from_native_buffer(disp, buf, buf);
  
@@ -55,5 +55,5 @@ index e689d45..9dc9552 100644
  
  static _EGLImage *
 -- 
-2.43.0
+2.56.1
 

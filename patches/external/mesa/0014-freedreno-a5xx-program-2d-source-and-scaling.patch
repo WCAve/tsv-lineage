@@ -40,10 +40,10 @@ Source: https://gitlab.freedesktop.org/mesa/mesa/-/commit/c0235eff650720faff0545
  2 files changed, 98 insertions(+), 14 deletions(-)
 
 diff --git a/src/freedreno/registers/adreno/a5xx.xml b/src/freedreno/registers/adreno/a5xx.xml
-index b8daf9b702fd9bdde34c96594261d480a6fa59d5..549f2794914313bfcb5f5db049aca10a260b22ce 100644
+index cdbd85042b6241290325d22a765c720661823073..b206675ea11fae472db7e5c444b9b47626185983 100644
 --- a/src/freedreno/registers/adreno/a5xx.xml
 +++ b/src/freedreno/registers/adreno/a5xx.xml
-@@ -2752,6 +2752,36 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
+@@ -2782,6 +2782,36 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
  		src via sampler, to enable scaling??)  0x2040 also used in this
  		case.
  	 -->
@@ -80,7 +80,7 @@ index b8daf9b702fd9bdde34c96594261d480a6fa59d5..549f2794914313bfcb5f5db049aca10a
  	<bitset name="a5xx_2d_blit_cntl" inline="yes">
  		<bitfield name="ROP" low="23" high="26" type="a3xx_rop_code"/>
  		<bitfield name="IFMT" low="28" high="30" type="adreno_2d_ifmt"/>
-@@ -2764,14 +2794,6 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
+@@ -2794,14 +2824,6 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
  	<reg32 offset="0x2103" name="RB_2D_SRC_SOLID_DW2"/>
  	<reg32 offset="0x2104" name="RB_2D_SRC_SOLID_DW3"/>
  
@@ -252,4 +252,5 @@ index 6bb5594b2ed2d976e592c49d899212ffeb941fcb..0a8b2fc7b57634b9f624776ac6c1ce79
     struct fd_resource *dst = fd_resource(info->dst.resource);
  
 -- 
-2.43.0
+2.56.1
+

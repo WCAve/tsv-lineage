@@ -38,6 +38,10 @@ on fs
     # slice_idle 0: no idling between requests, as usual for flash storage.
     write /sys/block/mmcblk0/queue/scheduler bfq
     write /sys/block/mmcblk0/queue/iosched/slice_idle 0
+
+    # Keep the eMMC host awake: its 50 ms runtime suspend costs about 15 ms at the
+    # next read and blocks CPU frequency changes while it switches clocks.
+    write /sys/devices/platform/soc@0/7824900.mmc/power/control on
     mount_all /vendor/etc/fstab.thinksmart --early
 
 on late-fs
@@ -55,9 +59,31 @@ on early-boot
     # Start probing after firmware_mounts_complete so missing calibration files fail promptly.
     exec u:r:vendor_modprobe:s0 root system -- /vendor/bin/modprobe -s -d /vendor/lib/modules ath10k_sdio
 
-# Reduce frequency churn on the shared CPU policy without pinning its clock.
+# Boot Android at the top CPU clock, for at most 60 seconds. The timer sets both
+# governors itself: without the timer the clock stays on schedutil, and init runs
+# no property triggers while its boot is stuck.
+service vendor.boot-clock-timer /vendor/bin/sh -c "echo performance > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor; /vendor/bin/sleep 60; echo schedutil > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
+    user root
+    group root
+    seclabel u:r:vendor_thinksmart_boot_clock:s0
+    disabled
+    oneshot
+
+on early-init
+    start vendor.boot-clock-timer
+
 on property:sys.boot_completed=1
+    stop vendor.boot-clock-timer
+
+# Boot completed or time is up. The rate limit reduces frequency churn on the
+# shared CPU policy without pinning its clock.
+on property:init.svc.vendor.boot-clock-timer=stopped
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
     write /sys/devices/system/cpu/cpufreq/schedutil/rate_limit_us 5000
+
+# With the performance mode on, back to it: this rule runs after the one above.
+on property:init.svc.vendor.boot-clock-timer=stopped && property:vendor.tsv.perf_mode=1
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor performance
 
 # Performance mode (ThinkSmart settings > Performance, quick settings tile). ThinkSmartSettings writes
 # persist.sys.tsv.perf_mode; its system_ext init.tsvsettings.rc mirrors it into vendor.tsv.perf_mode.

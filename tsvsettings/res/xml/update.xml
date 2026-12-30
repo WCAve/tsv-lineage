@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <Preference
+        android:key="update_installed"
+        android:title="@string/update_installed_title"
+        android:selectable="false" />
+    <Preference
+        android:key="update_pick"
+        android:title="@string/update_pick_title"
+        android:summary="@string/update_pick_summary" />
+    <Preference
+        android:key="update_info"
+        android:title="@string/update_info_title"
+        android:summary="@string/update_info_summary"
+        android:selectable="false" />
+</PreferenceScreen>

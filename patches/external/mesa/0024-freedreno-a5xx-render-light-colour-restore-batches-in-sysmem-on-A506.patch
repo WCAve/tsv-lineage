@@ -36,7 +36,7 @@ Assisted-by: LLM
  4 files changed, 105 insertions(+)
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
-index ee15f568..6c94fc0b 100644
+index ee15f56837b7a9ac132eed057c489212fb8756fd..6c94fc0b8e381a6d4efb21872f026dbf11c10a07 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_gmem.c
 @@ -12,6 +12,7 @@
@@ -126,7 +126,7 @@ index ee15f568..6c94fc0b 100644
  
  void
 diff --git a/src/gallium/drivers/freedreno/freedreno_autotune.c b/src/gallium/drivers/freedreno/freedreno_autotune.c
-index aa8bf9af..f2294a1f 100644
+index aa8bf9afdcba42c08283befde225982cc85d01dd..f2294a1fe4c3b295ac796e804b510f8dfd0d3a7f 100644
 --- a/src/gallium/drivers/freedreno/freedreno_autotune.c
 +++ b/src/gallium/drivers/freedreno/freedreno_autotune.c
 @@ -152,6 +152,34 @@ fallback_use_bypass(struct fd_batch *batch)
@@ -165,7 +165,7 @@ index aa8bf9af..f2294a1f 100644
  fd_autotune_use_bypass(struct fd_autotune *at, struct fd_batch *batch)
  {
 diff --git a/src/gallium/drivers/freedreno/freedreno_autotune.h b/src/gallium/drivers/freedreno/freedreno_autotune.h
-index a667717d..ba410524 100644
+index a667717d643bf7b98dc9e4c3e533082ae221854c..ba410524549986958ccd0580f83689a497e10c97 100644
 --- a/src/gallium/drivers/freedreno/freedreno_autotune.h
 +++ b/src/gallium/drivers/freedreno/freedreno_autotune.h
 @@ -156,5 +156,7 @@ void fd_autotune_fini(struct fd_autotune *at);
@@ -177,10 +177,10 @@ index a667717d..ba410524 100644
  
  #endif /* FREEDRENO_AUTOTUNE_H */
 diff --git a/src/gallium/drivers/freedreno/freedreno_gmem.c b/src/gallium/drivers/freedreno/freedreno_gmem.c
-index cb547236..87049875 100644
+index 77e67bd184ed16360bf478605ff75fb15912655d..56100493cc8a71d7136d3df4e20c63c7db79474b 100644
 --- a/src/gallium/drivers/freedreno/freedreno_gmem.c
 +++ b/src/gallium/drivers/freedreno/freedreno_gmem.c
-@@ -709,6 +709,13 @@ flush_ring(struct fd_batch *batch)
+@@ -758,6 +758,13 @@ flush_ring(struct fd_batch *batch)
     }
  }
  
@@ -194,7 +194,7 @@ index cb547236..87049875 100644
  void
  fd_gmem_render_tiles(struct fd_batch *batch)
  {
-@@ -745,6 +752,30 @@ fd_gmem_render_tiles(struct fd_batch *batch)
+@@ -794,6 +801,30 @@ fd_gmem_render_tiles(struct fd_batch *batch)
        }
     }
  
