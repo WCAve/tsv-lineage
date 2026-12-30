@@ -44,6 +44,7 @@ PRODUCT_PACKAGES += \
     android.hardware.health-service.thinksmart \
     android.hardware.health-service.thinksmart_recovery \
     e2fsck_ramdisk \
+    emmc_wp_guard \
     fstab.thinksmart \
     fstab.thinksmart.ramdisk \
     init.thinksmart.rc \
@@ -65,6 +66,10 @@ PRODUCT_PACKAGES += android.hardware.bluetooth_le.prebuilt.xml
 
 # Firmware patches for Realtek USB Ethernet adapters (USB host mode)
 PRODUCT_PACKAGES += linux_firmware_r8152
+
+# The TAS5782M speaker is an audio output, which a device with a speaker must
+# report (CDD 7.8.2/C-1-1).
+PRODUCT_PACKAGES += android.hardware.audio.output.prebuilt.xml
 
 # The common libcamera recipe also declares unqualified FULL and RAW features.
 PRODUCT_PACKAGES += \
@@ -93,7 +98,6 @@ PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/permissions/thinksmart-core-hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/thinksmart-core-hardware.xml \
     $(DEVICE_PATH)/config/ueventd.thinksmart.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.thinksmart.rc \
     $(DEVICE_PATH)/config/generic_ft5x06__09_.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/generic_ft5x06__09_.idc \
-    frameworks/native/data/etc/android.hardware.audio.output.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.audio.output.xml \
     frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
     frameworks/native/data/etc/android.hardware.sensor.light.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.light.xml \
     frameworks/native/data/etc/android.hardware.sensor.proximity.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.proximity.xml \
@@ -105,19 +109,20 @@ PRODUCT_SOONG_NAMESPACES += \
 
 # USAP pool: zygote pre-forks app processes, so the ~20 ms zygote64 fork leaves the app start path
 # (empty-activity cold start -18 ms, ABBA); 3 waiting processes, ~8 MB PSS in total.
-# SurfaceFlinger work durations instead of offsets: app 21 ms / SF 11 ms (default 16.7 / 15.7): the
-# entry frames of the first fling after a cold start miss the app budget less often
-# (dropped vsyncs per first fling 2.0 -> 1.25, scroll-start latency 66 -> 61 ms, ABBA).
 PRODUCT_SYSTEM_PROPERTIES += \
     dalvik.vm.usap_pool_enabled=true \
-    debug.sf.use_phase_offsets_as_durations=1 \
-    debug.sf.late.app.duration=21000000 \
-    debug.sf.late.sf.duration=11000000
+    ro.input.resampling=0
 
 # Gralloc5 mapper preloaded in zygote (frameworks/native patch 0001): saves ~9 ms of library
 # loading per app start (EGL preload on RenderThread). Must match the allocator's mapper suffix.
 PRODUCT_SYSTEM_PROPERTIES += \
     ro.ui.gralloc5_mapper_suffix=minigbm_upstream
+
+# ART's background compile job runs while the screen is on (frameworks/base 0004): two cores only.
+# On all cores about 12 % of the frames are late while it runs, on two none.
+PRODUCT_SYSTEM_PROPERTIES += \
+    dalvik.vm.background-dex2oat-threads=2 \
+    dalvik.vm.background-dex2oat-cpu-set=0,1
 
 # Kiosk Satellite (2026.11.38+, jxlarrea/kiosk-satellite#1646) reads ro.kiosk_satellite.legacy_renderer at its
 # first start and then uses its Legacy renderer (Skia) and Legacy WebView renderer, which run smoothest on the
@@ -197,11 +202,11 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 include $(DEVICE_PATH)/config/firmware-files.mk
 
-# Faster app starts on the Cortex-A53 cores: compile system_server fully at build time, and fully compile
-# apps that are installed later (e.g. Home Assistant, Kiosk Satellite). Settings is preopted speed-profile
-# from its startup profile (packages/apps/Settings patch), which gives it an app image.
+# Faster app starts on the Cortex-A53 cores: compile system_server fully at build time. Settings is preopted
+# speed-profile from its startup profile (packages/apps/Settings patch), which gives it an app image. Installed apps
+# keep the default speed-profile: with "speed" they install 5 to 6 times slower and start slower for good, because
+# ART never goes back from speed to speed-profile.
 PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
-PRODUCT_SYSTEM_PROPERTIES += pm.dexopt.install=speed
 
 # Camera app (the mini tablet config leaves it out); camera works through libcamera.
 PRODUCT_PACKAGES += Aperture

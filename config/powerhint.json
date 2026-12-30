@@ -26,7 +26,7 @@
         "650000000",
         "19200000"
       ],
-      "DefaultIndex": 1,
+      "DefaultIndex": 0,
       "ResetOnInit": true,
       "Truncate": true,
       "HoldFd": false,

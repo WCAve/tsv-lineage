@@ -38,10 +38,10 @@ Assisted-by: LLM
  3 files changed, 48 insertions(+), 13 deletions(-)
 
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-index 52cb2279dca..7856989aa90 100644
+index 5d2cceaaee05eeb7ed5811a20f113eedb88fd106..229938efea26601acc8dfcd81d9137a8787cf47f 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_emit.c
-@@ -359,9 +359,13 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
+@@ -351,9 +351,13 @@ emit_textures(struct fd_context *ctx, struct fd_ringbuffer *ring,
        OUT_RING(ring, CP_LOAD_STATE4_2_EXT_SRC_ADDR_HI(0));
        for (i = 0; i < tex->num_textures; i++) {
           static const struct fd5_pipe_sampler_view dummy_view = {};
@@ -59,7 +59,7 @@ index 52cb2279dca..7856989aa90 100644
  
           if (view->base.texture)
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_texture.c b/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
-index f1baab21b59..15bea431c13 100644
+index f1baab21b59670cbb0cda016db975ff448d501e1..15bea431c1345531542d96cfc3bad6fc48d0cf88 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_texture.c
 @@ -112,24 +112,48 @@ fd5_sampler_view_create(struct pipe_context *pctx, struct pipe_resource *prsc,
@@ -129,7 +129,7 @@ index f1baab21b59..15bea431c13 100644
  
  void
 diff --git a/src/gallium/drivers/freedreno/a5xx/fd5_texture.h b/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
-index 60126baa84a..42f00d10e92 100644
+index 60126baa84a622a45e4a1c621538f08e54f43392..42f00d10e928aa4288b8cf6bd1af35ba5014abd7 100644
 --- a/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
 +++ b/src/gallium/drivers/freedreno/a5xx/fd5_texture.h
 @@ -34,6 +34,14 @@ struct fd5_pipe_sampler_view {
@@ -156,5 +156,5 @@ index 60126baa84a..42f00d10e92 100644
  
  static inline enum a5xx_tex_type
 -- 
-2.43.0
+2.56.1
 

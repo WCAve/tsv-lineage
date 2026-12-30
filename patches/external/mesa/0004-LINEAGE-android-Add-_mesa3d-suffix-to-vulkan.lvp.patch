@@ -31,7 +31,7 @@ index 58d2c1f7777730b7fa79181f52c357d87a9fb12d..b42878f252abe72888ddedb6077dddf0
  include $(CLEAR_VARS)
  
 diff --git a/src/gallium/targets/lavapipe/meson.build b/src/gallium/targets/lavapipe/meson.build
-index 41de1e5a0f1166d12632fd6cafd4a8e96538101d..a6cafcac64d53d7dddc6616dfbbd771c47ae4192 100644
+index ce294bb05d6884dccd88e252c11af3f7b98104da..3fe3c024f245b3c66c9c24b82aca7f3a49564d70 100644
 --- a/src/gallium/targets/lavapipe/meson.build
 +++ b/src/gallium/targets/lavapipe/meson.build
 @@ -1,7 +1,7 @@
@@ -44,4 +44,5 @@ index 41de1e5a0f1166d12632fd6cafd4a8e96538101d..a6cafcac64d53d7dddc6616dfbbd771c
    vs_module_defs : vulkan_api_def,
    include_directories : [ inc_src, inc_util, inc_include, inc_gallium, inc_gallium_aux, inc_gallium_winsys, inc_gallium_drivers ],
 -- 
-2.43.0
+2.56.1
+

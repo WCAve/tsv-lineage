@@ -42,10 +42,10 @@ Source: https://gitlab.freedesktop.org/mesa/mesa/-/commit/a5c42c081044c02f143c42
  2 files changed, 82 insertions(+), 12 deletions(-)
 
 diff --git a/src/freedreno/registers/adreno/a5xx.xml b/src/freedreno/registers/adreno/a5xx.xml
-index 3ef1f84d22a94465ec786d99354a822c0843ffad..b8daf9b702fd9bdde34c96594261d480a6fa59d5 100644
+index 89516e2c357a1d76b65efb3db57c870ef19cf604..cdbd85042b6241290325d22a765c720661823073 100644
 --- a/src/freedreno/registers/adreno/a5xx.xml
 +++ b/src/freedreno/registers/adreno/a5xx.xml
-@@ -2752,7 +2752,13 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
+@@ -2782,7 +2782,13 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
  		src via sampler, to enable scaling??)  0x2040 also used in this
  		case.
  	 -->
@@ -60,7 +60,7 @@ index 3ef1f84d22a94465ec786d99354a822c0843ffad..b8daf9b702fd9bdde34c96594261d480
  	<reg32 offset="0x2101" name="RB_2D_SRC_SOLID_DW0"/>
  	<reg32 offset="0x2102" name="RB_2D_SRC_SOLID_DW1"/>
  	<reg32 offset="0x2103" name="RB_2D_SRC_SOLID_DW2"/>
-@@ -2784,7 +2790,7 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
+@@ -2814,7 +2820,7 @@ bit 7 for RECTLIST (clear) when z32s8 (used for clear of depth32?  not set
          <reg32 offset="0x2142" name="RB_2D_SRC_FLAGS_PITCH" shr="6" type="uint"/>
  	<reg64 offset="0x2143" name="RB_2D_DST_FLAGS" type="address"/>
          <reg32 offset="0x2145" name="RB_2D_DST_FLAGS_PITCH" shr="6" type="uint"/>
@@ -193,4 +193,5 @@ index 45397605ad84487969be7782397a43b89eb510f9..6bb5594b2ed2d976e592c49d899212ff
     if ((info->src.resource->target == PIPE_BUFFER) &&
         (info->dst.resource->target == PIPE_BUFFER)) {
 -- 
-2.43.0
+2.56.1
+

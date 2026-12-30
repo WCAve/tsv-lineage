@@ -17,10 +17,10 @@ Backport: retain the existing Lineage Android integration on Mesa 26.2.7.
  2 files changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/src/egl/drivers/dri2/egl_dri2.c b/src/egl/drivers/dri2/egl_dri2.c
-index cd45fb70eb9f60150060f4fff3096b445a618075..ffd449dc0e7b8716cd0c3462c00e1fde26e9496e 100644
+index 3fab8181371b604922b24fbfa716bb8fd7ab9fc4..05f74d34e56092db7069f904b01a37cbe8125fa9 100644
 --- a/src/egl/drivers/dri2/egl_dri2.c
 +++ b/src/egl/drivers/dri2/egl_dri2.c
-@@ -239,7 +239,7 @@ dri2_get_dri_config(struct dri2_egl_config *conf, EGLint surface_type,
+@@ -237,7 +237,7 @@ dri2_get_dri_config(struct dri2_egl_config *conf, EGLint surface_type,
     const bool double_buffer = surface_type == EGL_WINDOW_BIT;
     const bool srgb = colorspace == EGL_GL_COLORSPACE_SRGB_KHR;
  
@@ -51,4 +51,5 @@ index 91df4799c4915b1611fc4be901f8129f636ce740..8183cfa2fdb10a29af12d24eeaad6ca3
        case SVGA3D_B8G8R8X8_UNORM_SRGB:
        case SVGA3D_B8G8R8A8_UNORM_SRGB:
 -- 
-2.43.0
+2.56.1
+

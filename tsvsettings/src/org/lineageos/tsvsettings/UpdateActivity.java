@@ -1,0 +1,279 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package org.lineageos.tsvsettings;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.os.RecoverySystem;
+import android.os.SystemProperties;
+import android.provider.DocumentsContract;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.text.format.DateFormat;
+import android.util.Log;
+import android.view.WindowManager;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.preference.Preference;
+import androidx.preference.PreferenceFragmentCompat;
+
+import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.Date;
+import java.util.Properties;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * Installs an update package that the user has put on the device: check, ask once, move it to
+ * the place where the recovery reads it, check the signature and restart into the recovery.
+ * Nothing on the system partitions changes before the restart.
+ * This app runs as the system user, which has the RECOVERY permission: do not ask for it in the manifest. Android does
+ * not start when a privileged app asks for it without an entry in the allowlist.
+ */
+public class UpdateActivity extends CollapsingToolbarBaseActivity {
+    private static final String TAG = "TsvSettings";
+    /** The recovery reads the package from here through the block map that uncrypt makes. */
+    private static final File PACKAGE = new File("/data/ota_package/tsv-update.zip");
+    private static final String METADATA = "META-INF/com/android/metadata";
+    private static final long PIECE = 32L << 20;
+    /** Left free on /data. */
+    private static final long RESERVE = 200L << 20;
+
+    /** Removes the package: when it is refused, and at every start of Android. */
+    static void deleteCopy() {
+        if (PACKAGE.exists() && !PACKAGE.delete()) Log.w(TAG, "could not delete " + PACKAGE);
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (savedInstanceState == null) {
+            getSupportFragmentManager().beginTransaction()
+                    .replace(com.android.settingslib.collapsingtoolbar.R.id.content_frame, new UpdateFragment())
+                    .commit();
+        }
+    }
+
+    /** A refusal with a text for the user. */
+    private static class Refused extends Exception {
+        final int text;
+
+        Refused(int text) {
+            this.text = text;
+        }
+    }
+
+    public static class UpdateFragment extends PreferenceFragmentCompat {
+        private final ActivityResultLauncher<String[]> mPicker = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(), this::onPicked);
+        private Preference mPick;
+        private boolean mBusy;
+
+        @Override
+        public void onCreate(Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            // A rotation must not lose a check that runs.
+            setRetainInstance(true);
+        }
+
+        @Override
+        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+            setPreferencesFromResource(R.xml.update, rootKey);
+            Preference installed = findPreference("update_installed");
+            installed.setSummary(date(installedTime()));
+            mPick = findPreference("update_pick");
+            mPick.setOnPreferenceClickListener(p -> {
+                if (!mBusy) mPicker.launch(new String[] {"application/zip", "application/octet-stream"});
+                return true;
+            });
+        }
+
+        private void onPicked(Uri uri) {
+            if (uri == null || mBusy) return;
+            busy(true, getString(R.string.update_checking));
+            Context app = requireContext().getApplicationContext();
+            new Thread(() -> {
+                try {
+                    // The metadata is the first entry of a package: this reads only the start of the file.
+                    long time;
+                    try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+                        time = check(metadata(in));
+                    }
+                    ui(() -> ask(app, uri, time));
+                } catch (Refused e) {
+                    ui(() -> busy(false, getString(e.text)));
+                } catch (Exception e) {
+                    Log.e(TAG, "update file not readable", e);
+                    ui(() -> busy(false, getString(R.string.update_unreadable)));
+                }
+            }, "tsv-update").start();
+        }
+
+        private void ask(Context app, Uri uri, long time) {
+            new AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.update_ask_title)
+                    .setMessage(getString(R.string.update_ask_text, date(time), date(installedTime())))
+                    .setPositiveButton(R.string.update_install, (d, w) -> install(app, uri))
+                    .setNegativeButton(android.R.string.cancel, (d, w) -> cancel())
+                    .setOnCancelListener(d -> cancel())
+                    .show();
+        }
+
+        private void cancel() {
+            busy(false, getString(R.string.update_pick_summary));
+        }
+
+        private static Properties metadata(InputStream in) throws IOException, Refused {
+            Properties meta = new Properties();
+            if (in == null) throw new IOException("no stream");
+            ZipInputStream zip = new ZipInputStream(in);
+            ZipEntry entry = zip.getNextEntry();
+            if (entry == null || !METADATA.equals(entry.getName())) throw new Refused(R.string.update_no_package);
+            for (String line : new String(zip.readNBytes(1 << 16), StandardCharsets.UTF_8).split("\n")) {
+                int i = line.indexOf('=');
+                if (i > 0) meta.setProperty(line.substring(0, i), line.substring(i + 1).trim());
+            }
+            return meta;
+        }
+
+        /** Returns the build time of the package, in seconds. */
+        private static long check(Properties meta) throws Refused {
+            if (!Build.DEVICE.equals(meta.getProperty("pre-device"))) throw new Refused(R.string.update_other_device);
+            long time;
+            try {
+                time = Long.parseLong(meta.getProperty("post-timestamp", ""));
+            } catch (NumberFormatException e) {
+                throw new Refused(R.string.update_no_package);
+            }
+            if (time < installedTime()) throw new Refused(R.string.update_older);
+            return time;
+        }
+
+        /**
+         * Moves the file: /data has no room for a package twice. Takes the last piece of the file each time and then cuts
+         * it off, so that only one piece is there twice. A file that cannot be changed is copied.
+         */
+        private void move(Context app, Uri uri) throws IOException, Refused {
+            deleteCopy();
+            ParcelFileDescriptor fd;
+            boolean move = true;
+            try {
+                fd = app.getContentResolver().openFileDescriptor(uri, "rw");
+            } catch (IOException | SecurityException | UnsupportedOperationException e) {
+                Log.i(TAG, "file is read-only, copying it", e);
+                fd = app.getContentResolver().openFileDescriptor(uri, "r");
+                move = false;
+            }
+            if (fd == null) throw new IOException("no file");
+            try (ParcelFileDescriptor source = fd;
+                    FileInputStream in = new FileInputStream(source.getFileDescriptor());
+                    FileOutputStream out = new FileOutputStream(PACKAGE)) {
+                FileChannel from = in.getChannel();
+                FileChannel to = out.getChannel();
+                long size = source.getStatSize();
+                if (size <= 0) throw new IOException("size not known");
+                if ((move ? PIECE : size) + RESERVE > PACKAGE.getParentFile().getUsableSpace()) {
+                    throw new Refused(R.string.update_no_space);
+                }
+                for (long end = size; end > 0; ) {
+                    long start = (end - 1) / PIECE * PIECE;
+                    to.position(start);
+                    for (long at = start; at < end; ) {
+                        long n = from.transferTo(at, end - at, to);
+                        if (n <= 0) throw new IOException("short read at " + at);
+                        at += n;
+                    }
+                    out.getFD().sync();
+                    if (move) {
+                        try {
+                            Os.ftruncate(source.getFileDescriptor(), start);
+                        } catch (ErrnoException e) {
+                            throw new IOException(e);
+                        }
+                    }
+                    end = start;
+                    int percent = (int) ((size - end) * 100 / size);
+                    ui(() -> mPick.setSummary(getString(R.string.update_copying, percent)));
+                }
+            }
+            if (move) {
+                try {
+                    DocumentsContract.deleteDocument(app.getContentResolver(), uri);
+                } catch (Exception e) {
+                    Log.w(TAG, "empty file left behind", e);
+                }
+            }
+        }
+
+        private void install(Context app, Uri uri) {
+            new Thread(() -> {
+                try {
+                    move(app, uri);
+                    ui(() -> mPick.setSummary(R.string.update_checking));
+                    RecoverySystem.verifyPackage(PACKAGE, null, null);
+                    // Again, now that the signature is known to be good.
+                    try (InputStream in = new FileInputStream(PACKAGE)) {
+                        check(metadata(in));
+                    }
+                    ui(() -> mPick.setSummary(R.string.update_starting));
+                    // Prepares the package during the shutdown and restarts into the recovery.
+                    RecoverySystem.installPackage(app, PACKAGE);
+                } catch (Refused e) {
+                    deleteCopy();
+                    ui(() -> busy(false, getString(e.text)));
+                } catch (GeneralSecurityException e) {
+                    Log.w(TAG, "signature", e);
+                    deleteCopy();
+                    ui(() -> busy(false, getString(R.string.update_not_signed)));
+                } catch (Exception e) {
+                    Log.e(TAG, "update not started", e);
+                    deleteCopy();
+                    ui(() -> busy(false, getString(R.string.update_not_started)));
+                }
+            }, "tsv-update").start();
+        }
+
+        private void busy(boolean on, String text) {
+            mBusy = on;
+            mPick.setEnabled(!on);
+            mPick.setSummary(text);
+            if (getActivity() == null) return;
+            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+
+        /** Runs on the main thread, when the page is still there. An update that was confirmed goes on without it. */
+        private void ui(Runnable r) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (isAdded()) r.run();
+            });
+        }
+
+        private static long installedTime() {
+            return SystemProperties.getLong("ro.build.date.utc", 0);
+        }
+
+        private String date(long seconds) {
+            Date d = new Date(seconds * 1000);
+            return DateFormat.getLongDateFormat(requireContext()).format(d) + " "
+                    + DateFormat.getTimeFormat(requireContext()).format(d);
+        }
+    }
+}

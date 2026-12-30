@@ -25,10 +25,10 @@ Backport: refresh the existing device fix onto Mesa 26.2.7.
  1 file changed, 9 insertions(+), 2 deletions(-)
 
 diff --git a/src/gallium/drivers/freedreno/freedreno_gmem.c b/src/gallium/drivers/freedreno/freedreno_gmem.c
-index 2ee9b0b4b5d4b9c7a5153c2e229bf7a3128489d6..a4075df8d178e66b3a32690eb1ba42548a750e10 100644
+index accf3665ad6b38644ba112f3d18453b6f799a5cd..1d737c3970b3f61f728a4905c2d08eb46fb852e6 100644
 --- a/src/gallium/drivers/freedreno/freedreno_gmem.c
 +++ b/src/gallium/drivers/freedreno/freedreno_gmem.c
-@@ -462,9 +462,16 @@ gmem_key_init(struct fd_batch *batch, bool assume_zs, bool no_scis_opt)
+@@ -495,9 +495,16 @@ gmem_key_init(struct fd_batch *batch, bool assume_zs, bool no_scis_opt)
  
     if (has_zs || assume_zs) {
        struct fd_resource *rsc = fd_resource(pfb->zsbuf.texture);
@@ -48,4 +48,5 @@ index 2ee9b0b4b5d4b9c7a5153c2e229bf7a3128489d6..a4075df8d178e66b3a32690eb1ba4254
        /* If we clear z or s but not both, and we are using z24s8 (ie.
         * !separate_stencil) then we need to restore the other, even if
 -- 
-2.43.0
+2.56.1
+

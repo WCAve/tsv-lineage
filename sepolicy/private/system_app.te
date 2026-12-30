@@ -1,1 +1,8 @@
 set_prop(system_app, tsv_buttons_prop)
+
+# ThinkSmartSettings, update from a file: the copy of the package and the command for the recovery
+allow system_app ota_package_file:dir rw_dir_perms;
+allow system_app ota_package_file:file create_file_perms;
+allow system_app cache_file:dir search;
+allow system_app cache_recovery_file:dir rw_dir_perms;
+allow system_app cache_recovery_file:file create_file_perms;
